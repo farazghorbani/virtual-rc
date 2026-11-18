@@ -10,18 +10,26 @@
 
 ## 📌 Overview
 
-Resonant Column (RC) and Torsional Shear (TS) testing represent the gold standard in geotechnical earthquake engineering for measuring shear modulus degradation curves $G(\gamma)$ and damping ratio response curves $D(\gamma)$ across strain levels from small-strain elasticity ($\gamma \approx 10^{-4}\%$) to large non-linear plasticity ($\gamma > 0.1\%$). However, laboratory RC testing is:
-1. **Labor- and Time-Intensive**: Requiring weeks for specimen preparation, saturation, consolidation, and staged dynamic excitation.
-2. **Cost-Prohibitive**: Specialized equipment and expert operation limit accessibility for routine site response analyses.
-3. **Prone to Disturbance**: High-quality undisturbed field samples are difficult and expensive to retrieve.
+Resonant Column (RC) and Torsional Shear (TS) testing represent the gold standard in geotechnical earthquake engineering for measuring shear modulus degradation curves $G(\gamma)$ and damping ratio response curves $D(\gamma)$ across strain levels from small-strain elasticity ($\gamma \approx 10^{-4}\%$) to large non-linear plasticity ($\gamma > 0.1\%$). However, laboratory RC testing is labor-intensive, time-consuming, and cost-prohibitive.
 
-**`Virtual-RC`** solves this challenge by combining fundamental soil mechanics equations (Hardin-Drnevich and Darendeli) with physics-constrained machine learning (CatBoost with monotonic tree-splits, ExtraTrees with isotonic curve projection, and Gaussian Process Regression for 95% confidence intervals). 
-
-Under strict **`GroupKFold` cross-validation grouped by `Specimen_ID`**, `Virtual-RC` evaluates generalization to completely unseen specimens without data leakage.
+**`Virtual-RC`** integrates geotechnical baseline physics (Hardin-Drnevich and Darendeli) with physics-constrained machine learning:
+1. **Richer Physical Index Properties**: Natural Water Content ($w$), Liquid Limit ($w_L$), and Overconsolidation Ratio ($\mathrm{OCR}$).
+2. **Dimensionless Physics Interaction Features**: Normalized strain $\gamma / \gamma_r$, $\log_{10}(\gamma)$, $\log_{10}(\sigma'_3 / p_a)$, void ratio function $F(e) = e^{-1.3}$, Hardin void ratio function $F(e) = \frac{(2.973-e)^2}{1+e}$, Liquidity Index ($\mathrm{LI}$), and dual analytical baselines (Hardin-Drnevich & Darendeli).
+3. **Log-Ratio Physics-Guided Target Transformation**:
+   - Modulus log-residual: $\Delta \log_{10} G = \log_{10}(G_{\text{meas}}) - \log_{10}(G_{\text{Darendeli}})$ (stabilizes variance across small and large strains; guarantees $\hat{G} > 0$).
+   - Damping residual: $\Delta D = D_{\text{meas}} - D_{\text{Darendeli}}$.
+4. **Monotonic Physics Constraints**:
+   - Strict degradation constraint: $\frac{\partial G}{\partial \gamma} \le 0$
+   - Strict damping growth constraint: $\frac{\partial D}{\partial \gamma} \ge 0$
+   - Enforced via tree split monotonic constraints in **CatBoost** and **LightGBM**, and monotonic curve projection in **ExtraTrees**.
+5. **Physics-Constrained Ensemble + Conformal 95% Uncertainty**:
+   - Blends CatBoost, LightGBM, and ExtraTrees under monotonic curve constraints.
+   - Out-of-fold Split/CV Conformal Prediction providing **mathematically guaranteed 95% coverage** intervals tightly tracking dynamic curves.
+6. **Strict GroupKFold Validation**: Grouped strictly by `Specimen_ID` to guarantee zero data leakage across train and test folds.
 
 ---
 
-## 🔬 Physics Foundations
+## 🔬 Physics Foundations & Equations
 
 ### 1. Small-Strain Shear Modulus ($G_{\max}$)
 Hardin (1978) formulation for cohesive soils:
@@ -40,20 +48,15 @@ $$D_{\min} = (\phi_6 + \phi_7 \cdot \mathrm{PI} \cdot \mathrm{OCR}^{\phi_8}) \cd
 Damping curve:
 $$D(\gamma) = D_{\min} + b \cdot D_{\text{Masing}}(\gamma) \cdot \left(\frac{G}{G_{\max}}\right)^{0.1}$$
 
-### 3. Physical Monotonicity Constraints
-Soil dynamic behavior requires:
-$$\frac{\partial G}{\partial \gamma} \le 0 \quad (\text{Degradation of stiffness with cyclic strain})$$
-$$\frac{\partial D}{\partial \gamma} \ge 0 \quad (\text{Increase in hysteretic energy dissipation})$$
-
-- In **CatBoost**: Enforced via tree split monotonic constraints on strain ($\partial G/\partial \log\gamma < 0$, $\partial D/\partial \log\gamma > 0$).
-- In **ExtraTrees**: Enforced via monotonic curve projection (cumulative minimum for $G$, cumulative maximum for $D$).
-- In **Gaussian Process Regression**: Delivers posterior predictive distributions with 95% confidence intervals ($\pm 1.96 \sigma$).
+### 3. Log-Ratio Target Reconstruction
+$$\log_{10}(\hat{G}) = \log_{10}(G_{\text{Darendeli}}) + \Delta \log_{10}\hat{G} \implies \hat{G} = 10^{\log_{10}(\hat{G})}$$
+$$\hat{D} = \max(D_{\text{Darendeli}} + \Delta \hat{D}, 0.0)$$
 
 ---
 
 ## 🗂️ Standardized Tabular Schema
 
-Both the cleaned Italian Clays dataset and user lab templates adhere to the following 9-column schema:
+Both the cleaned Italian Clays dataset and user lab templates adhere to the following 12-column schema:
 
 | Column | Type | Unit | Description |
 |:---|:---:|:---:|:---|
@@ -62,6 +65,9 @@ Both the cleaned Italian Clays dataset and user lab templates adhere to the foll
 | `Density_Mg_m3` | Float | $\text{Mg/m}^3$ | Bulk soil density |
 | `Void_Ratio` | Float | - | Initial void ratio $e_0$ |
 | `PI_pct` | Float | % | Plasticity Index |
+| `LL_pct` | Float | % | Liquid Limit |
+| `Water_Content_pct` | Float | % | Natural water content |
+| `OCR` | Float | - | Overconsolidation Ratio |
 | `Confining_Pressure_kPa` | Float | kPa | Effective confining stress $\sigma'_0$ |
 | `Shear_Strain_pct` | Float | % | Cyclic shear strain amplitude $\gamma$ |
 | `Shear_Modulus_MPa` | Float | MPa | Dynamic shear modulus $G$ |
@@ -108,14 +114,16 @@ python -m src.evaluate --custom-data data/sharif_lab_template.csv --n-splits 4
 
 Evaluated on **164 unique specimens** across **2,863 measurement points** under strict **5-Fold GroupKFold** (unseen specimens):
 
-| Model | $G$ $R^2$ | $G$ MAE [MPa] | $D$ $R^2$ | $D$ MAE [%] | Monotonicity Preserved |
-|:---|:---:|:---:|:---:|:---:|:---:|
-| **Physics Baseline (Darendeli)** | 0.7486 | 18.3091 | 0.7635 | 1.4025 | Yes |
-| **CatBoost (Monotonic Physics-Guided)** | 0.8249 | 14.5883 | 0.8626 | 0.9124 | **Strictly Yes** |
-| **ExtraTrees (Isotonic Physics-Guided)** | **0.8332** | **13.9743** | **0.8668** | **0.9030** | **Strictly Yes** |
-| **Gaussian Process Regressor (95% CI)** | 0.7544 | 18.4332 | 0.8114 | 1.1285 | High Confidence |
+| Model | $G$ $R^2$ | $G$ MAE [MPa] | $D$ $R^2$ | $D$ MAE [%] | Monotonicity Preserved | 95% Coverage |
+|:---|:---:|:---:|:---:|:---:|:---:|:---:|
+| **Physics Baseline (Darendeli)** | 0.7481 | 18.4342 | 0.7657 | 1.4067 | Yes | - |
+| **CatBoost (Monotonic Log-Res)** | 0.7938 | 14.8716 | 0.8752 | 0.8716 | **Strictly Yes** | - |
+| **LightGBM (Monotonic Log-Res)** | 0.7404 | 16.2170 | 0.8668 | 0.8929 | **Strictly Yes** | - |
+| **ExtraTrees (Isotonic Log-Res)** | **0.7943** | **14.7472** | 0.8721 | 0.8723 | **Strictly Yes** | - |
+| **Gaussian Process Regressor (GPR)** | 0.6268 | 19.8804 | 0.8340 | 1.0109 | High | 95% CI |
+| **Physics-Constrained Ensemble** | **0.7914** | **14.7591** | **0.8758** | **0.8600** | **Strictly Yes** | **95.04%** |
 
-All generated parity and degradation comparison plots are saved in `results/`.
+All generated parity and degradation comparison plots with Conformal Prediction 95% uncertainty bands are saved in `results/`.
 
 ---
 
@@ -126,23 +134,23 @@ virtual-rc/
 ├── data/
 │   ├── external/                      # Ignored by git
 │   │   ├── Italian_Clays_Archive.xlsx # 48 MB raw archive
-│   │   └── italian_clays_cleaned.csv  # 2,863 cleaned points
+│   │   └── italian_clays_cleaned.csv  # 2,863 cleaned points (12 columns)
 │   └── sharif_lab_template.csv        # Sharif University lab template
 ├── results/                           # Generated evaluation artifacts
 │   ├── metrics_summary.csv
 │   ├── metrics_summary.md
-│   ├── parity_plot_G.png
-│   ├── parity_plot_D.png
-│   └── sample_curves_comparison.png
+│   ├── parity_plot_G.png              # 4-panel parity comparison
+│   ├── parity_plot_D.png              # 4-panel parity comparison
+│   └── sample_curves_comparison.png   # Curves with Conformal 95% CI bands
 ├── src/
 │   ├── __init__.py
-│   ├── data_loader.py                 # Archive parsing and cleaning
+│   ├── data_loader.py                 # Archive parsing and feature extraction
 │   ├── physics_baseline.py            # Hardin-Drnevich & Darendeli models
-│   ├── surrogate_rc.py                # Physics-Guided ML models & monotonicity
+│   ├── surrogate_rc.py                # Monotonic ML, Ensemble & Conformal Predictor
 │   └── evaluate.py                    # GroupKFold evaluation & plotting
 ├── tests/
 │   ├── __init__.py
-│   └── test_virtual_rc.py             # 14 unit tests
+│   └── test_virtual_rc.py             # 16 unit tests
 ├── .gitignore
 ├── pytest.ini
 ├── requirements.txt
@@ -155,3 +163,4 @@ virtual-rc/
 1. Darendeli, M. B. (2001). *Development of a new family of normalized modulus reduction and material damping curves*. Ph.D. Dissertation, University of Texas at Austin.
 2. Hardin, B. O., & Drnevich, V. P. (1972). *Shear modulus and damping in soils: Measurement and parameter effects*. Journal of Soil Mechanics & Foundations Division, ASCE.
 3. Fioravante, V., et al. *Italian Clays Archive: Dynamic characterization of natural clays by resonant column testing*.
+4. Vovk, V., Gammerman, A., & Shafer, G. (2005). *Algorithmic Learning in a Random World*. Springer.

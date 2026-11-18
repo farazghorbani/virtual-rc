@@ -1,7 +1,7 @@
 """
 Data loader and extraction module for Virtual-RC.
 Extracts and cleans Resonant Column test curves from the Italian Clays Archive
-into a standardized tabular format.
+into a standardized tabular format with rich geotechnical index properties.
 """
 
 import os
@@ -15,6 +15,21 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger(__name__)
 
 STANDARDIZED_SCHEMA = [
+    "Specimen_ID",
+    "Soil_Type",
+    "Density_Mg_m3",
+    "Void_Ratio",
+    "PI_pct",
+    "LL_pct",
+    "Water_Content_pct",
+    "OCR",
+    "Confining_Pressure_kPa",
+    "Shear_Strain_pct",
+    "Shear_Modulus_MPa",
+    "Damping_Ratio_pct"
+]
+
+LEGACY_SCHEMA = [
     "Specimen_ID",
     "Soil_Type",
     "Density_Mg_m3",
@@ -45,7 +60,8 @@ def extract_and_clean_italian_clays(
     save_csv: bool = True
 ) -> pd.DataFrame:
     """
-    Extracts Resonant Column test curves from Italian_Clays_Archive.xlsx.
+    Extracts Resonant Column test curves and physical index properties
+    from Italian_Clays_Archive.xlsx.
     
     Parameters
     ----------
@@ -65,7 +81,6 @@ def extract_and_clean_italian_clays(
         raise FileNotFoundError(f"Source archive not found at: {raw_path}")
 
     logger.info(f"Reading dataset sheet from {raw_path}...")
-    # Header is at row index 1 (second line in Excel)
     raw_df = pd.read_excel(raw_path, sheet_name="Dataset", header=1).iloc[1:].copy()
 
     meta_cols = {
@@ -75,9 +90,12 @@ def extract_and_clean_italian_clays(
         "r ": "Density_Mg_m3",
         "e0": "Void_Ratio",
         "PI": "PI_pct",
+        "wl ": "LL_pct",
+        "w ": "Water_Content_pct",
+        "OCR*": "OCR_star",
+        "s'p": "sp_kPa",
         "s'0 ": "Confining_Pressure_kPa",
         "GS ": "GS",
-        "w ": "Water_Content_pct",
         "g": "Shear_Strain_pct",
         "G": "Shear_Modulus_kPa",
         "D": "Damping_Ratio_pct"
@@ -89,20 +107,22 @@ def extract_and_clean_italian_clays(
     # Forward fill specimen-level properties across curve measurement points
     specimen_metadata_cols = [
         "No", "Sample", "Soil_Type", "Density_Mg_m3", "Void_Ratio", 
-        "PI_pct", "Confining_Pressure_kPa", "GS", "Water_Content_pct"
+        "PI_pct", "LL_pct", "Water_Content_pct", "OCR_star", "sp_kPa",
+        "Confining_Pressure_kPa", "GS"
     ]
     df[specimen_metadata_cols] = df[specimen_metadata_cols].ffill()
 
     # Convert numeric fields
     numeric_fields = [
-        "Density_Mg_m3", "Void_Ratio", "PI_pct", "Confining_Pressure_kPa",
-        "GS", "Water_Content_pct", "Shear_Strain_pct", "Shear_Modulus_kPa", "Damping_Ratio_pct"
+        "Density_Mg_m3", "Void_Ratio", "PI_pct", "LL_pct", "Water_Content_pct",
+        "OCR_star", "sp_kPa", "Confining_Pressure_kPa", "GS",
+        "Shear_Strain_pct", "Shear_Modulus_kPa", "Damping_Ratio_pct"
     ]
     for col in numeric_fields:
         df[col] = pd.to_numeric(df[col], errors="coerce")
 
-    # Impute missing void ratio via fundamental geotechnical phase relation:
-    # rho = Gs * (1 + w) * rho_w / (1 + e) => e = (Gs * (1 + w/100) / rho) - 1
+    # Impute missing void ratio via geotechnical phase relation:
+    # e = (Gs * (1 + w/100) / rho) - 1
     missing_e0_mask = (
         df["Void_Ratio"].isna() & 
         df["GS"].notna() & 
@@ -115,6 +135,13 @@ def extract_and_clean_italian_clays(
         (1.0 + df.loc[missing_e0_mask, "Water_Content_pct"] / 100.0) / 
         df.loc[missing_e0_mask, "Density_Mg_m3"]
     ) - 1.0
+
+    # Overconsolidation Ratio (OCR): combine reported OCR* with s'p / s'0, default 1.0 for NC clays
+    calc_ocr = df["sp_kPa"] / np.maximum(df["Confining_Pressure_kPa"], 1.0)
+    df["OCR"] = df["OCR_star"].combine_first(calc_ocr).fillna(1.0).clip(lower=1.0, upper=20.0)
+
+    # Liquid Limit (LL_pct): if unrecorded, estimate from PI + 20 or median
+    df["LL_pct"] = df["LL_pct"].fillna(df["PI_pct"] + 20.0).fillna(45.0)
 
     # Convert Shear Modulus from kPa to MPa
     df["Shear_Modulus_MPa"] = df["Shear_Modulus_kPa"] / 1000.0
@@ -130,7 +157,6 @@ def extract_and_clean_italian_clays(
     ]
 
     # Geotechnical physics: small-strain damping plateau (bfill within specimen curve)
-    # At strains gamma < 1e-4 %, damping is flat at D_min
     df["Damping_Ratio_pct"] = df.groupby("Specimen_ID")["Damping_Ratio_pct"].bfill()
 
     # Validate physical plausibility criteria
@@ -142,6 +168,9 @@ def extract_and_clean_italian_clays(
         df["Density_Mg_m3"].notna() & (df["Density_Mg_m3"] > 0) &
         df["Void_Ratio"].notna() & (df["Void_Ratio"] > 0) &
         df["PI_pct"].notna() & (df["PI_pct"] >= 0) &
+        df["LL_pct"].notna() & (df["LL_pct"] > 0) &
+        df["Water_Content_pct"].notna() & (df["Water_Content_pct"] > 0) &
+        df["OCR"].notna() & (df["OCR"] >= 1.0) &
         df["Confining_Pressure_kPa"].notna() & (df["Confining_Pressure_kPa"] > 0)
     )
     cleaned_df = df[valid_mask].copy()
@@ -173,26 +202,25 @@ def load_clean_data(
 ) -> pd.DataFrame:
     """
     Load the cleaned dataset from CSV if available, or extract from raw archive.
-    
-    Parameters
-    ----------
-    data_path : str
-        Path to cleaned CSV file.
-    raw_fallback_path : str
-        Path to raw Excel archive to parse if CSV does not exist.
-        
-    Returns
-    -------
-    pd.DataFrame
-        Cleaned dataframe adhering to STANDARDIZED_SCHEMA.
+    Auto-populates missing index properties (LL_pct, Water_Content_pct, OCR)
+    if loading a legacy 9-column template.
     """
     if os.path.exists(data_path):
         df = pd.read_csv(data_path)
-        # Verify schema
-        missing = [c for c in STANDARDIZED_SCHEMA if c not in df.columns]
-        if missing:
-            raise ValueError(f"Dataset at {data_path} is missing required columns: {missing}")
-        return df
+        # Check required core columns
+        missing_core = [c for c in LEGACY_SCHEMA if c not in df.columns]
+        if missing_core:
+            raise ValueError(f"Dataset at {data_path} is missing required columns: {missing_core}")
+
+        # Graceful auto-imputation if legacy columns absent
+        if "LL_pct" not in df.columns:
+            df["LL_pct"] = (df["PI_pct"] + 20.0).fillna(45.0)
+        if "Water_Content_pct" not in df.columns:
+            df["Water_Content_pct"] = (df["Void_Ratio"] * 36.0).clip(10.0, 90.0)
+        if "OCR" not in df.columns:
+            df["OCR"] = 1.0
+
+        return df[STANDARDIZED_SCHEMA]
     
     logger.info(f"{data_path} not found. Triggering extraction from {raw_fallback_path}...")
     return extract_and_clean_italian_clays(raw_path=raw_fallback_path, output_path=data_path)
