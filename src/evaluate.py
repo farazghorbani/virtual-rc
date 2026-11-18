@@ -1,10 +1,13 @@
 """
-Evaluation and Cross-Validation Pipeline for Virtual-RC.
+Evaluation and Cross-Validation Pipeline for Virtual-RC (Solution 1: Normalized G/Gmax).
 
 Runs strict GroupKFold cross-validation by Specimen_ID on the cleaned Italian clays
 or user-supplied custom laboratory dataset (e.g., Sharif University lab data),
-computing R2 and MAE metrics and exporting publication-grade comparison plots
-with Split/CV Conformal Prediction 95% Confidence Intervals.
+evaluating:
+1. Normalized Modulus Reduction G/Gmax in (0, 1]
+2. Material Damping Ratio D [%]
+3. Field Vs / Bender-Element Anchored Shear Modulus G_anchored = (G/Gmax)_pred * Gmax [MPa]
+and exporting publication-grade comparison plots with Conformal Prediction 95% Confidence Intervals.
 """
 
 import os
@@ -62,37 +65,45 @@ def run_cross_validation(
     feature_eng = FeatureEngineer()
     X, priors = feature_eng.transform(df)
 
-    y_g = df["Shear_Modulus_MPa"].values
+    y_gg = df["G_Gmax"].values
     y_d = df["Damping_Ratio_pct"].values
+    y_g = df["Shear_Modulus_MPa"].values
+    gmax = df["Gmax_MPa"].values
     strains = df["Shear_Strain_pct"].values
     spec_ids = df["Specimen_ID"].values
 
-    log_g_dar = priors["log_G_darendeli"]
+    gg_dar = priors["G_Gmax_darendeli"]
     d_dar = priors["D_darendeli"]
 
-    # Target transformations
-    y_log_g_res = np.log10(np.maximum(y_g, 1e-4)) - log_g_dar
-    y_d_res = y_d - d_dar
+    # Target residuals
+    y_res_gg = y_gg - gg_dar
+    y_res_d = y_d - d_dar
 
-    # Pre-allocate out-of-fold prediction arrays
+    # Pre-allocate prediction arrays
     preds = {
-        "baseline": {"g": priors["G_darendeli"], "d": priors["D_darendeli"]},
-        "catboost": {"g": np.zeros(len(df)), "d": np.zeros(len(df))},
-        "lightgbm": {"g": np.zeros(len(df)), "d": np.zeros(len(df))},
-        "extratrees": {"g": np.zeros(len(df)), "d": np.zeros(len(df))},
+        "baseline": {
+            "gg": gg_dar,
+            "d": d_dar,
+            "g_anchored": gg_dar * gmax
+        },
+        "catboost": {"gg": np.zeros(len(df)), "d": np.zeros(len(df)), "g_anchored": np.zeros(len(df))},
+        "lightgbm": {"gg": np.zeros(len(df)), "d": np.zeros(len(df)), "g_anchored": np.zeros(len(df))},
+        "extratrees": {"gg": np.zeros(len(df)), "d": np.zeros(len(df)), "g_anchored": np.zeros(len(df))},
         "gpr": {
-            "g": np.zeros(len(df)),
+            "gg": np.zeros(len(df)),
             "d": np.zeros(len(df)),
-            "g_ci_lower": np.zeros(len(df)),
-            "g_ci_upper": np.zeros(len(df)),
+            "g_anchored": np.zeros(len(df)),
+            "gg_ci_lower": np.zeros(len(df)),
+            "gg_ci_upper": np.zeros(len(df)),
             "d_ci_lower": np.zeros(len(df)),
             "d_ci_upper": np.zeros(len(df))
         },
         "ensemble": {
-            "g": np.zeros(len(df)),
+            "gg": np.zeros(len(df)),
             "d": np.zeros(len(df)),
-            "g_ci_lower": np.zeros(len(df)),
-            "g_ci_upper": np.zeros(len(df)),
+            "g_anchored": np.zeros(len(df)),
+            "gg_ci_lower": np.zeros(len(df)),
+            "gg_ci_upper": np.zeros(len(df)),
             "d_ci_lower": np.zeros(len(df)),
             "d_ci_upper": np.zeros(len(df))
         }
@@ -104,101 +115,114 @@ def run_cross_validation(
     for fold, (train_idx, val_idx) in enumerate(gkf.split(df, groups=groups), start=1):
         logger.info(f"Processing Fold {fold}/{n_splits}...")
         X_train, X_val = X[train_idx], X[val_idx]
-        y_log_g_train, y_log_g_val = y_log_g_res[train_idx], y_log_g_res[val_idx]
-        yd_res_train, yd_res_val = y_d_res[train_idx], y_d_res[val_idx]
+        y_res_gg_train = y_res_gg[train_idx]
+        y_res_d_train = y_res_d[train_idx]
 
-        val_log_g_dar = log_g_dar[val_idx]
+        val_gg_dar = gg_dar[val_idx]
         val_d_dar = d_dar[val_idx]
+        val_gmax = gmax[val_idx]
         val_strains = strains[val_idx]
         val_specs = spec_ids[val_idx]
 
         if "catboost" in models_to_run:
             cb = CatBoostSurrogate(iterations=350, learning_rate=0.06, depth=6, gamma_feature_idx=gamma_idx)
-            cb.fit(X_train, y_log_g_train, yd_res_train)
-            pred_g_cb, pred_d_cb = cb.predict(X_val, val_log_g_dar, val_d_dar, strains=val_strains, specimen_ids=val_specs)
-            preds["catboost"]["g"][val_idx] = pred_g_cb
+            cb.fit(X_train, y_res_gg_train, y_res_d_train)
+            pred_gg_cb, pred_d_cb = cb.predict(X_val, val_gg_dar, val_d_dar, strains=val_strains, specimen_ids=val_specs)
+            preds["catboost"]["gg"][val_idx] = pred_gg_cb
             preds["catboost"]["d"][val_idx] = pred_d_cb
+            preds["catboost"]["g_anchored"][val_idx] = pred_gg_cb * val_gmax
 
         if "lightgbm" in models_to_run:
             lgbm = LightGBMSurrogate(n_estimators=250, learning_rate=0.06, max_depth=6, gamma_feature_idx=gamma_idx, n_features=n_features)
-            lgbm.fit(X_train, y_log_g_train, yd_res_train)
-            pred_g_lgb, pred_d_lgb = lgbm.predict(X_val, val_log_g_dar, val_d_dar, strains=val_strains, specimen_ids=val_specs)
-            preds["lightgbm"]["g"][val_idx] = pred_g_lgb
+            lgbm.fit(X_train, y_res_gg_train, y_res_d_train)
+            pred_gg_lgb, pred_d_lgb = lgbm.predict(X_val, val_gg_dar, val_d_dar, strains=val_strains, specimen_ids=val_specs)
+            preds["lightgbm"]["gg"][val_idx] = pred_gg_lgb
             preds["lightgbm"]["d"][val_idx] = pred_d_lgb
+            preds["lightgbm"]["g_anchored"][val_idx] = pred_gg_lgb * val_gmax
 
         if "extratrees" in models_to_run:
             et = ExtraTreesSurrogate(n_estimators=200, max_depth=14, min_samples_split=4)
-            et.fit(X_train, y_log_g_train, yd_res_train)
-            pred_g_et, pred_d_et = et.predict(X_val, val_log_g_dar, val_d_dar, strains=val_strains, specimen_ids=val_specs)
-            preds["extratrees"]["g"][val_idx] = pred_g_et
+            et.fit(X_train, y_res_gg_train, y_res_d_train)
+            pred_gg_et, pred_d_et = et.predict(X_val, val_gg_dar, val_d_dar, strains=val_strains, specimen_ids=val_specs)
+            preds["extratrees"]["gg"][val_idx] = pred_gg_et
             preds["extratrees"]["d"][val_idx] = pred_d_et
+            preds["extratrees"]["g_anchored"][val_idx] = pred_gg_et * val_gmax
 
         if "gpr" in models_to_run:
             gp = GPSurrogate(max_train_samples=750)
-            gp.fit(X_train, y_log_g_train, yd_res_train)
-            pred_g_gp, pred_d_gp, ci_gp = gp.predict(X_val, val_log_g_dar, val_d_dar, return_ci=True)
-            preds["gpr"]["g"][val_idx] = pred_g_gp
+            gp.fit(X_train, y_res_gg_train, y_res_d_train)
+            pred_gg_gp, pred_d_gp, ci_gp = gp.predict(X_val, val_gg_dar, val_d_dar, return_ci=True)
+            preds["gpr"]["gg"][val_idx] = pred_gg_gp
             preds["gpr"]["d"][val_idx] = pred_d_gp
-            preds["gpr"]["g_ci_lower"][val_idx] = ci_gp["g_ci_lower"]
-            preds["gpr"]["g_ci_upper"][val_idx] = ci_gp["g_ci_upper"]
+            preds["gpr"]["g_anchored"][val_idx] = pred_gg_gp * val_gmax
+            preds["gpr"]["gg_ci_lower"][val_idx] = ci_gp["gg_ci_lower"]
+            preds["gpr"]["gg_ci_upper"][val_idx] = ci_gp["gg_ci_upper"]
             preds["gpr"]["d_ci_lower"][val_idx] = ci_gp["d_ci_lower"]
             preds["gpr"]["d_ci_upper"][val_idx] = ci_gp["d_ci_upper"]
 
         if "ensemble" in models_to_run:
-            # Weighted ensemble combination of CatBoost, LightGBM, and ExtraTrees
-            g_ens = 0.40 * preds["catboost"]["g"][val_idx] + 0.35 * preds["extratrees"]["g"][val_idx] + 0.25 * preds["lightgbm"]["g"][val_idx]
+            # Weighted ensemble combination
+            gg_ens = 0.40 * preds["catboost"]["gg"][val_idx] + 0.35 * preds["extratrees"]["gg"][val_idx] + 0.25 * preds["lightgbm"]["gg"][val_idx]
             d_ens = 0.40 * preds["catboost"]["d"][val_idx] + 0.35 * preds["extratrees"]["d"][val_idx] + 0.25 * preds["lightgbm"]["d"][val_idx]
 
             # Re-enforce strict curve monotonicity per specimen
             for spec in np.unique(val_specs):
                 s_idx = np.where(val_specs == spec)[0]
-                g_ens[s_idx] = np.minimum.accumulate(g_ens[s_idx][np.argsort(val_strains[s_idx])])[np.argsort(np.argsort(val_strains[s_idx]))]
-                d_ens[s_idx] = np.maximum.accumulate(d_ens[s_idx][np.argsort(val_strains[s_idx])])[np.argsort(np.argsort(val_strains[s_idx]))]
+                order = np.argsort(val_strains[s_idx])
+                rev = np.argsort(order)
+                gg_ens[s_idx] = np.clip(np.minimum.accumulate(gg_ens[s_idx][order])[rev], 0.01, 1.0)
+                d_ens[s_idx] = np.maximum.accumulate(d_ens[s_idx][order])[rev]
 
-            preds["ensemble"]["g"][val_idx] = g_ens
+            preds["ensemble"]["gg"][val_idx] = gg_ens
             preds["ensemble"]["d"][val_idx] = d_ens
+            preds["ensemble"]["g_anchored"][val_idx] = gg_ens * val_gmax
 
     # Conformal Prediction Calibration on out-of-fold predictions
     conformal = ConformalPredictor(alpha=0.05)
     conformal.calibrate(
-        y_g_true=y_g,
-        y_g_pred=preds["ensemble"]["g"],
+        y_gg_true=y_gg,
+        y_gg_pred=preds["ensemble"]["gg"],
         y_d_true=y_d,
         y_d_pred=preds["ensemble"]["d"]
     )
-    ci_ens = conformal.predict_intervals(preds["ensemble"]["g"], preds["ensemble"]["d"])
-    preds["ensemble"]["g_ci_lower"] = ci_ens["g_ci_lower"]
-    preds["ensemble"]["g_ci_upper"] = ci_ens["g_ci_upper"]
+    ci_ens = conformal.predict_intervals(preds["ensemble"]["gg"], preds["ensemble"]["d"])
+    preds["ensemble"]["gg_ci_lower"] = ci_ens["gg_ci_lower"]
+    preds["ensemble"]["gg_ci_upper"] = ci_ens["gg_ci_upper"]
     preds["ensemble"]["d_ci_lower"] = ci_ens["d_ci_lower"]
     preds["ensemble"]["d_ci_upper"] = ci_ens["d_ci_upper"]
 
-    cov_g = np.mean((y_g >= ci_ens["g_ci_lower"]) & (y_g <= ci_ens["g_ci_upper"])) * 100.0
+    cov_gg = np.mean((y_gg >= ci_ens["gg_ci_lower"]) & (y_gg <= ci_ens["gg_ci_upper"])) * 100.0
     cov_d = np.mean((y_d >= ci_ens["d_ci_lower"]) & (y_d <= ci_ens["d_ci_upper"])) * 100.0
-    logger.info(f"Conformal Prediction 95% Coverage: G = {cov_g:.2f}%, D = {cov_d:.2f}%")
+    logger.info(f"Conformal Prediction 95% Coverage: G/Gmax = {cov_gg:.2f}%, D = {cov_d:.2f}%")
 
     # Compute metrics summary
     metrics_records = []
     for model_name in models_to_run:
-        pred_g = preds[model_name]["g"]
+        pred_gg = preds[model_name]["gg"]
         pred_d = preds[model_name]["d"]
-        r2_g, mae_g = evaluate_predictions(y_g, pred_g)
+        pred_g_anchored = preds[model_name]["g_anchored"]
+
+        r2_gg, mae_gg = evaluate_predictions(y_gg, pred_gg)
         r2_d, mae_d = evaluate_predictions(y_d, pred_d)
+        r2_ga, mae_ga = evaluate_predictions(y_g, pred_g_anchored)
 
         label_map = {
             "baseline": "Physics Baseline (Darendeli)",
-            "catboost": "CatBoost (Monotonic Log-Res)",
-            "lightgbm": "LightGBM (Monotonic Log-Res)",
-            "extratrees": "ExtraTrees (Isotonic Log-Res)",
+            "catboost": "CatBoost (Monotonic)",
+            "lightgbm": "LightGBM (Monotonic)",
+            "extratrees": "ExtraTrees (Isotonic)",
             "gpr": "Gaussian Process Regressor (GPR)",
             "ensemble": "Physics-Constrained Ensemble"
         }
 
         metrics_records.append({
             "Model": label_map.get(model_name, model_name.upper()),
-            "G_R2": round(r2_g, 4),
-            "G_MAE_MPa": round(mae_g, 4),
+            "G_Gmax_R2": round(r2_gg, 4),
+            "G_Gmax_MAE": round(mae_gg, 4),
             "D_R2": round(r2_d, 4),
-            "D_MAE_pct": round(mae_d, 4)
+            "D_MAE_pct": round(mae_d, 4),
+            "G_Anchored_R2": round(r2_ga, 4),
+            "G_Anchored_MAE_MPa": round(mae_ga, 4)
         })
 
     metrics_df = pd.DataFrame(metrics_records)
@@ -214,8 +238,9 @@ def export_plots(
     os.makedirs(output_dir, exist_ok=True)
     plt.style.use("seaborn-v0_8-whitegrid" if "seaborn-v0_8-whitegrid" in plt.style.available else "default")
 
-    y_g = df["Shear_Modulus_MPa"].values
+    y_gg = df["G_Gmax"].values
     y_d = df["Damping_Ratio_pct"].values
+    y_g = df["Shear_Modulus_MPa"].values
 
     models = [
         ("baseline", "Physics Baseline (Darendeli)"),
@@ -224,36 +249,33 @@ def export_plots(
         ("ensemble", "Physics-Constrained Ensemble")
     ]
 
-    # 1. Parity Plot for Shear Modulus G (4 Panels)
+    # 1. Parity Plot for Normalized Modulus Reduction G/Gmax (4 Panels)
     fig, axes = plt.subplots(1, 4, figsize=(22, 5.2), sharex=True, sharey=True)
-    max_g = max(np.max(y_g), 150) * 1.05
-
     for ax, (key, title) in zip(axes, models):
-        pred = preds[key]["g"]
-        r2, mae = evaluate_predictions(y_g, pred)
+        pred = preds[key]["gg"]
+        r2, mae = evaluate_predictions(y_gg, pred)
         color = "#2ca02c" if key == "ensemble" else "#1f77b4"
-        ax.scatter(y_g, pred, alpha=0.35, edgecolors="none", s=22, c=color)
-        ax.plot([0, max_g], [0, max_g], "r--", linewidth=1.8, label="Ideal 1:1")
-        ax.set_title(f"{title}\n$R^2$: {r2:.4f} | MAE: {mae:.2f} MPa", fontsize=11, fontweight="bold")
-        ax.set_xlabel("Experimental $G$ [MPa]", fontsize=11)
-        ax.set_xlim(0, max_g)
-        ax.set_ylim(0, max_g)
+        ax.scatter(y_gg, pred, alpha=0.35, edgecolors="none", s=22, c=color)
+        ax.plot([0, 1.0], [0, 1.0], "r--", linewidth=1.8, label="Ideal 1:1")
+        ax.set_title(f"{title}\n$R^2$: {r2:.4f} | MAE: {mae:.4f}", fontsize=11, fontweight="bold")
+        ax.set_xlabel("Experimental $G/G_{\\max}$ [-]", fontsize=11)
+        ax.set_xlim(0, 1.05)
+        ax.set_ylim(0, 1.05)
         ax.grid(True, linestyle=":", alpha=0.6)
         if ax == axes[0]:
-            ax.set_ylabel("Predicted $G$ [MPa]", fontsize=11)
+            ax.set_ylabel("Predicted $G/G_{\\max}$ [-]", fontsize=11)
         ax.legend(loc="upper left", fontsize=9)
 
-    plt.suptitle("Shear Modulus $G$ Parity Across Unseen Test Specimens (GroupKFold)", fontsize=13, y=1.02)
+    plt.suptitle("Normalized Modulus Reduction $G/G_{\\max}$ Parity Across Unseen Test Specimens (GroupKFold)", fontsize=13, y=1.02)
     plt.tight_layout()
-    g_parity_path = os.path.join(output_dir, "parity_plot_G.png")
-    plt.savefig(g_parity_path, dpi=300, bbox_inches="tight")
+    gg_parity_path = os.path.join(output_dir, "parity_plot_G_Gmax.png")
+    plt.savefig(gg_parity_path, dpi=300, bbox_inches="tight")
     plt.close()
-    logger.info(f"Saved: {g_parity_path}")
+    logger.info(f"Saved: {gg_parity_path}")
 
-    # 2. Parity Plot for Damping Ratio D (4 Panels)
+    # 2. Parity Plot for Material Damping Ratio D (4 Panels)
     fig, axes = plt.subplots(1, 4, figsize=(22, 5.2), sharex=True, sharey=True)
     max_d = max(np.max(y_d), 20) * 1.05
-
     for ax, (key, title) in zip(axes, models):
         pred = preds[key]["d"]
         r2, mae = evaluate_predictions(y_d, pred)
@@ -269,14 +291,39 @@ def export_plots(
             ax.set_ylabel("Predicted $D$ [%]", fontsize=11)
         ax.legend(loc="upper left", fontsize=9)
 
-    plt.suptitle("Damping Ratio $D$ Parity Across Unseen Test Specimens (GroupKFold)", fontsize=13, y=1.02)
+    plt.suptitle("Material Damping Ratio $D$ Parity Across Unseen Test Specimens (GroupKFold)", fontsize=13, y=1.02)
     plt.tight_layout()
     d_parity_path = os.path.join(output_dir, "parity_plot_D.png")
     plt.savefig(d_parity_path, dpi=300, bbox_inches="tight")
     plt.close()
     logger.info(f"Saved: {d_parity_path}")
 
-    # 3. Dynamic Curves Comparison on Sample Unseen Test Specimens with Conformal Intervals
+    # 3. Parity Plot for Anchored Shear Modulus G = (G/Gmax)_pred * Gmax (4 Panels)
+    fig, axes = plt.subplots(1, 4, figsize=(22, 5.2), sharex=True, sharey=True)
+    max_g = max(np.max(y_g), 150) * 1.05
+    for ax, (key, title) in zip(axes, models):
+        pred = preds[key]["g_anchored"]
+        r2, mae = evaluate_predictions(y_g, pred)
+        color = "#2ca02c" if key == "ensemble" else "#9467bd"
+        ax.scatter(y_g, pred, alpha=0.35, edgecolors="none", s=22, c=color)
+        ax.plot([0, max_g], [0, max_g], "r--", linewidth=1.8, label="Ideal 1:1")
+        ax.set_title(f"{title}\n$R^2$: {r2:.4f} | MAE: {mae:.2f} MPa", fontsize=11, fontweight="bold")
+        ax.set_xlabel("Experimental $G$ [MPa]", fontsize=11)
+        ax.set_xlim(0, max_g)
+        ax.set_ylim(0, max_g)
+        ax.grid(True, linestyle=":", alpha=0.6)
+        if ax == axes[0]:
+            ax.set_ylabel("Anchored $G$ [MPa]", fontsize=11)
+        ax.legend(loc="upper left", fontsize=9)
+
+    plt.suptitle("Field $V_s$ / Bender-Element Anchored Modulus $G = (G/G_{\\max}) \\times G_{\\max}$ Parity", fontsize=13, y=1.02)
+    plt.tight_layout()
+    ga_parity_path = os.path.join(output_dir, "parity_plot_G_anchored.png")
+    plt.savefig(ga_parity_path, dpi=300, bbox_inches="tight")
+    plt.close()
+    logger.info(f"Saved: {ga_parity_path}")
+
+    # 4. Multi-Specimen Normalized Dynamic Degradation Curves with Conformal 95% CI
     unique_specs = df["Specimen_ID"].unique()
     selected_specs = [unique_specs[0], unique_specs[len(unique_specs) // 2], unique_specs[-1]]
 
@@ -287,7 +334,7 @@ def export_plots(
         idx = sub_df.index.values
 
         gamma = sub_df["Shear_Strain_pct"].values
-        true_g = sub_df["Shear_Modulus_MPa"].values
+        true_gg = sub_df["G_Gmax"].values
         true_d = sub_df["Damping_Ratio_pct"].values
 
         ax_g = axes[0, col_idx]
@@ -296,33 +343,33 @@ def export_plots(
         soil_info = (
             f"Specimen: {spec} | {sub_df['Soil_Type'].iloc[0]}\n"
             f"$\\sigma'_0$={sub_df['Confining_Pressure_kPa'].iloc[0]} kPa, "
-            f"$e_0$={sub_df['Void_Ratio'].iloc[0]:.2f}, "
-            f"PI={sub_df['PI_pct'].iloc[0]:.0f}%, "
-            f"OCR={sub_df['OCR'].iloc[0]:.1f}"
+            f"$G_{{\\max}}$={sub_df['Gmax_MPa'].iloc[0]:.1f} MPa, "
+            f"PI={sub_df['PI_pct'].iloc[0]:.0f}%"
         )
 
-        # Modulus plot
-        ax_g.semilogx(gamma, true_g, "ko", markersize=6, label="Ground Truth", zorder=6)
-        ax_g.semilogx(gamma, preds["baseline"]["g"][idx], "k--", alpha=0.7, label="Physics Baseline")
-        ax_g.semilogx(gamma, preds["catboost"]["g"][idx], "b:", linewidth=1.5, label="CatBoost")
-        ax_g.semilogx(gamma, preds["extratrees"]["g"][idx], "m-.", linewidth=1.5, label="ExtraTrees")
-        ax_g.semilogx(gamma, preds["ensemble"]["g"][idx], "forestgreen", linewidth=2.2, label="Physics Ensemble", zorder=5)
+        # Normalized modulus reduction curve G/Gmax
+        ax_g.semilogx(gamma, true_gg, "ko", markersize=6, label="Ground Truth", zorder=6)
+        ax_g.semilogx(gamma, preds["baseline"]["gg"][idx], "k--", alpha=0.7, label="Physics Baseline")
+        ax_g.semilogx(gamma, preds["catboost"]["gg"][idx], "b:", linewidth=1.5, label="CatBoost")
+        ax_g.semilogx(gamma, preds["extratrees"]["gg"][idx], "m-.", linewidth=1.5, label="ExtraTrees")
+        ax_g.semilogx(gamma, preds["ensemble"]["gg"][idx], "forestgreen", linewidth=2.2, label="Physics Ensemble", zorder=5)
         ax_g.fill_between(
             gamma,
-            preds["ensemble"]["g_ci_lower"][idx],
-            preds["ensemble"]["g_ci_upper"][idx],
+            preds["ensemble"]["gg_ci_lower"][idx],
+            preds["ensemble"]["gg_ci_upper"][idx],
             color="forestgreen",
             alpha=0.18,
             label="Conformal 95% Conf. Interval"
         )
         ax_g.set_title(soil_info, fontsize=11)
         ax_g.set_xlabel(r"Shear Strain $\gamma$ [%]", fontsize=10)
-        ax_g.set_ylabel(r"Shear Modulus $G$ [MPa]", fontsize=10)
+        ax_g.set_ylabel(r"Normalized Modulus Reduction $G/G_{\max}$ [-]", fontsize=10)
+        ax_g.set_ylim(-0.02, 1.08)
         ax_g.grid(True, which="both", linestyle=":", alpha=0.6)
         if col_idx == 0:
-            ax_g.legend(loc="upper right", fontsize=8.5)
+            ax_g.legend(loc="lower left", fontsize=8.5)
 
-        # Damping plot
+        # Damping curve D [%]
         ax_d.semilogx(gamma, true_d, "ko", markersize=6, label="Ground Truth", zorder=6)
         ax_d.semilogx(gamma, preds["baseline"]["d"][idx], "k--", alpha=0.7, label="Physics Baseline")
         ax_d.semilogx(gamma, preds["catboost"]["d"][idx], "b:", linewidth=1.5, label="CatBoost")
@@ -340,7 +387,7 @@ def export_plots(
         ax_d.set_ylabel(r"Damping Ratio $D$ [%]", fontsize=10)
         ax_d.grid(True, which="both", linestyle=":", alpha=0.6)
 
-    plt.suptitle("Virtual-RC Dynamic Modulus Degradation & Damping Response with Conformal 95% Uncertainty Bands", fontsize=13, y=0.99)
+    plt.suptitle("Virtual-RC Normalized Modulus Reduction $G/G_{\\max}$ and Damping Response Curves", fontsize=13, y=0.99)
     plt.tight_layout()
     curves_path = os.path.join(output_dir, "sample_curves_comparison.png")
     plt.savefig(curves_path, dpi=300, bbox_inches="tight")
@@ -349,7 +396,7 @@ def export_plots(
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Evaluate Physics-Guided Surrogate RC Modeling.")
+    parser = argparse.ArgumentParser(description="Evaluate Physics-Guided Normalized Surrogate RC Modeling (Solution 1).")
     parser.add_argument("--data-path", type=str, default="data/external/italian_clays_cleaned.csv",
                         help="Path to cleaned dataset CSV")
     parser.add_argument("--custom-data", type=str, default=None,
@@ -373,11 +420,11 @@ def main():
 
     metrics_df, preds, conformal = run_cross_validation(df, n_splits=n_splits)
 
-    print("\n" + "=" * 70)
-    print("        VIRTUAL-RC GROUP-KFOLD CROSS-VALIDATION SUMMARY        ")
-    print("=" * 70)
+    print("\n" + "=" * 90)
+    print("        VIRTUAL-RC GROUP-KFOLD NORMALIZED SURROGATE SUMMARY (SOLUTION 1)        ")
+    print("=" * 90)
     print(metrics_df.to_string(index=False))
-    print("=" * 70 + "\n")
+    print("=" * 90 + "\n")
 
     os.makedirs(args.output_dir, exist_ok=True)
     summary_csv = os.path.join(args.output_dir, "metrics_summary.csv")
@@ -386,12 +433,12 @@ def main():
 
     summary_md = os.path.join(args.output_dir, "metrics_summary.md")
     with open(summary_md, "w", encoding="utf-8") as f:
-        f.write("# Virtual-RC Evaluation Summary\n\n")
+        f.write("# Virtual-RC Solution 1: Normalized Dynamic Modeling Summary\n\n")
         f.write(f"- **Evaluated Dataset**: `{target_data_path}`\n")
         f.write(f"- **Total Measurement Points**: {len(df)}\n")
         f.write(f"- **Specimens Count**: {n_specimens}\n")
         f.write(f"- **GroupKFold Splits**: {n_splits} (Grouped strictly by `Specimen_ID`)\n")
-        f.write(f"- **Conformal 95% Quantiles**: $\\Delta\\log_{{10}}G = {conformal.q_g:.4f}$, $\\Delta D = {conformal.q_d:.2f}\\%$\n\n")
+        f.write(f"- **Conformal 95% Quantiles**: $\\Delta(G/G_{{\\max}}) = {conformal.q_gg:.4f}$, $\\Delta D = {conformal.q_d:.2f}\\%$\n\n")
         f.write("### Cross-Validation Performance\n\n")
         f.write("| " + " | ".join(metrics_df.columns) + " |\n")
         f.write("| " + " | ".join(["---"] * len(metrics_df.columns)) + " |\n")

@@ -1,7 +1,8 @@
 """
 Data loader and extraction module for Virtual-RC.
 Extracts and cleans Resonant Column test curves from the Italian Clays Archive
-into a standardized tabular format with rich geotechnical index properties.
+into a standardized tabular schema including specimen-level Gmax and normalized
+modulus reduction ratio (G/Gmax).
 """
 
 import os
@@ -24,12 +25,14 @@ STANDARDIZED_SCHEMA = [
     "Water_Content_pct",
     "OCR",
     "Confining_Pressure_kPa",
+    "Gmax_MPa",
     "Shear_Strain_pct",
     "Shear_Modulus_MPa",
+    "G_Gmax",
     "Damping_Ratio_pct"
 ]
 
-LEGACY_SCHEMA = [
+LEGACY_CORE_SCHEMA = [
     "Specimen_ID",
     "Soil_Type",
     "Density_Mg_m3",
@@ -60,22 +63,8 @@ def extract_and_clean_italian_clays(
     save_csv: bool = True
 ) -> pd.DataFrame:
     """
-    Extracts Resonant Column test curves and physical index properties
-    from Italian_Clays_Archive.xlsx.
-    
-    Parameters
-    ----------
-    raw_path : str
-        Path to raw Italian_Clays_Archive.xlsx.
-    output_path : str
-        Target output path for the cleaned CSV file.
-    save_csv : bool
-        Whether to save the cleaned DataFrame to output_path.
-        
-    Returns
-    -------
-    pd.DataFrame
-        Cleaned dataset adhering to STANDARDIZED_SCHEMA.
+    Extracts Resonant Column test curves, physical index properties,
+    and specimen-level Gmax / G_Gmax from Italian_Clays_Archive.xlsx.
     """
     if not os.path.exists(raw_path):
         raise FileNotFoundError(f"Source archive not found at: {raw_path}")
@@ -104,7 +93,6 @@ def extract_and_clean_italian_clays(
     cols_to_use = [col for col in meta_cols.keys() if col in raw_df.columns]
     df = raw_df[cols_to_use].rename(columns=meta_cols)
 
-    # Forward fill specimen-level properties across curve measurement points
     specimen_metadata_cols = [
         "No", "Sample", "Soil_Type", "Density_Mg_m3", "Void_Ratio", 
         "PI_pct", "LL_pct", "Water_Content_pct", "OCR_star", "sp_kPa",
@@ -112,7 +100,6 @@ def extract_and_clean_italian_clays(
     ]
     df[specimen_metadata_cols] = df[specimen_metadata_cols].ffill()
 
-    # Convert numeric fields
     numeric_fields = [
         "Density_Mg_m3", "Void_Ratio", "PI_pct", "LL_pct", "Water_Content_pct",
         "OCR_star", "sp_kPa", "Confining_Pressure_kPa", "GS",
@@ -121,8 +108,7 @@ def extract_and_clean_italian_clays(
     for col in numeric_fields:
         df[col] = pd.to_numeric(df[col], errors="coerce")
 
-    # Impute missing void ratio via geotechnical phase relation:
-    # e = (Gs * (1 + w/100) / rho) - 1
+    # Impute void ratio via phase relation if missing
     missing_e0_mask = (
         df["Void_Ratio"].isna() & 
         df["GS"].notna() & 
@@ -136,30 +122,29 @@ def extract_and_clean_italian_clays(
         df.loc[missing_e0_mask, "Density_Mg_m3"]
     ) - 1.0
 
-    # Overconsolidation Ratio (OCR): combine reported OCR* with s'p / s'0, default 1.0 for NC clays
+    # Overconsolidation Ratio (OCR)
     calc_ocr = df["sp_kPa"] / np.maximum(df["Confining_Pressure_kPa"], 1.0)
     df["OCR"] = df["OCR_star"].combine_first(calc_ocr).fillna(1.0).clip(lower=1.0, upper=20.0)
 
-    # Liquid Limit (LL_pct): if unrecorded, estimate from PI + 20 or median
+    # Liquid Limit (LL_pct)
     df["LL_pct"] = df["LL_pct"].fillna(df["PI_pct"] + 20.0).fillna(45.0)
 
-    # Convert Shear Modulus from kPa to MPa
+    # Convert Shear Modulus to MPa
     df["Shear_Modulus_MPa"] = df["Shear_Modulus_kPa"] / 1000.0
 
-    # Assign standardized unique Specimen_ID
+    # Specimen_ID
     df["Specimen_ID"] = df["No"].apply(
         lambda x: f"SPEC_{int(x):03d}" if pd.notna(x) else None
     )
 
-    # Standardize Soil_Type
+    # Clean Soil_Type
     df["Soil_Type"] = [
         clean_soil_type(st, pi) for st, pi in zip(df["Soil_Type"], df["PI_pct"])
     ]
 
-    # Geotechnical physics: small-strain damping plateau (bfill within specimen curve)
+    # Geotechnical small-strain damping plateau bfill
     df["Damping_Ratio_pct"] = df.groupby("Specimen_ID")["Damping_Ratio_pct"].bfill()
 
-    # Validate physical plausibility criteria
     valid_mask = (
         df["Specimen_ID"].notna() &
         df["Shear_Strain_pct"].notna() & (df["Shear_Strain_pct"] > 0) &
@@ -180,7 +165,18 @@ def extract_and_clean_italian_clays(
         by=["Specimen_ID", "Shear_Strain_pct"]
     ).reset_index(drop=True)
 
-    # Select final standardized schema columns
+    # Determine specimen-level Gmax (small-strain plateau maximum at gamma <= 0.002%)
+    cleaned_df["Gmax_MPa"] = cleaned_df.groupby("Specimen_ID")["Shear_Modulus_MPa"].transform(
+        lambda s: s.iloc[:min(3, len(s))].max()
+    )
+
+    # Compute Normalized Modulus Reduction Ratio G/Gmax in (0, 1]
+    cleaned_df["G_Gmax"] = np.clip(
+        cleaned_df["Shear_Modulus_MPa"] / cleaned_df["Gmax_MPa"],
+        0.01,
+        1.0
+    )
+
     cleaned_df = cleaned_df[STANDARDIZED_SCHEMA]
 
     logger.info(
@@ -202,23 +198,27 @@ def load_clean_data(
 ) -> pd.DataFrame:
     """
     Load the cleaned dataset from CSV if available, or extract from raw archive.
-    Auto-populates missing index properties (LL_pct, Water_Content_pct, OCR)
-    if loading a legacy 9-column template.
+    Auto-computes Gmax_MPa and G_Gmax if loading an older template.
     """
     if os.path.exists(data_path):
         df = pd.read_csv(data_path)
-        # Check required core columns
-        missing_core = [c for c in LEGACY_SCHEMA if c not in df.columns]
+        missing_core = [c for c in LEGACY_CORE_SCHEMA if c not in df.columns]
         if missing_core:
             raise ValueError(f"Dataset at {data_path} is missing required columns: {missing_core}")
 
-        # Graceful auto-imputation if legacy columns absent
         if "LL_pct" not in df.columns:
             df["LL_pct"] = (df["PI_pct"] + 20.0).fillna(45.0)
         if "Water_Content_pct" not in df.columns:
             df["Water_Content_pct"] = (df["Void_Ratio"] * 36.0).clip(10.0, 90.0)
         if "OCR" not in df.columns:
             df["OCR"] = 1.0
+
+        if "Gmax_MPa" not in df.columns:
+            df["Gmax_MPa"] = df.groupby("Specimen_ID")["Shear_Modulus_MPa"].transform(
+                lambda s: s.iloc[:min(3, len(s))].max()
+            )
+        if "G_Gmax" not in df.columns:
+            df["G_Gmax"] = np.clip(df["Shear_Modulus_MPa"] / df["Gmax_MPa"], 0.01, 1.0)
 
         return df[STANDARDIZED_SCHEMA]
     

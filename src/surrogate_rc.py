@@ -1,18 +1,23 @@
 """
-Physics-Guided Surrogate Modeling for Soil Dynamic Properties.
+Physics-Guided Normalized Surrogate Modeling for Soil Dynamic Properties.
 
-Upgraded Publication-Grade Pipeline:
-1. FeatureEngineer: Rich geotechnical index features & dimensionless physics interactions.
-2. Log-Ratio Target Transformations:
-   - Modulus: delta_log10_G = log10(G_meas) - log10(G_Darendeli)
-   - Damping: delta_D = D_meas - D_Darendeli
+Solution 1: Normalized Modulus Reduction (G/Gmax) and Damping (D) modeling,
+the industry standard for seismic site response analysis (DEEPSOIL / PLAXIS / SHAKE).
+
+Implements:
+1. FeatureEngineer: Dimensionless physics interaction features and Darendeli/Hardin priors.
+2. Target Residuals:
+   - delta_G_Gmax = (G/Gmax)_meas - (G/Gmax)_Darendeli
+   - delta_D = D_meas - D_Darendeli
 3. Monotonic Physics-Constrained Models:
    - CatBoostSurrogate (monotone_constraints)
    - LightGBMSurrogate (monotone_constraints)
    - ExtraTreesSurrogate (isotonic curve projection)
-   - GPSurrogate (Matern-kernel Gaussian Process Regressor)
-4. PhysicsEnsembleSurrogate (monotonically constrained blend)
-5. ConformalPredictor: Split/CV Conformal 95% Confidence Intervals
+   - GPSurrogate (Gaussian Process Regressor)
+   - PhysicsEnsembleSurrogate (monotonically constrained blend)
+4. Split/CV Conformal Prediction 95% Confidence Intervals
+5. Field Vs / Bender-Element Gmax-Anchored Modulus Reconstruction:
+   G_reconstructed(gamma) = (G/Gmax)_pred * Gmax
 """
 
 from typing import Dict, List, Optional, Tuple, Union
@@ -30,7 +35,7 @@ from src.physics_baseline import DarendeliModel, HardinDrnevichModel
 
 
 class FeatureEngineer:
-    """Extracts geotechnical baseline physics and transformed features."""
+    """Extracts geotechnical baseline physics and dimensionless interaction features."""
 
     def __init__(
         self,
@@ -54,10 +59,10 @@ class FeatureEngineer:
             "Fe_jamiolkowski",
             "Fe_hardin",
             "liquidity_index",
-            "log_G_darendeli",
+            "G_Gmax_darendeli",
             "D_darendeli",
-            "G_over_Gmax_darendeli",
-            "G_hd",
+            "gamma_r_darendeli",
+            "G_Gmax_hd",
             "D_hd"
         ]
         self.gamma_feature_idx = self.feature_names.index("log_gamma")
@@ -75,31 +80,22 @@ class FeatureEngineer:
         gamma = df["Shear_Strain_pct"].values
         density = df["Density_Mg_m3"].values
 
-        # 1. Physics Baselines
-        g_dar, d_dar = self.darendeli_model.predict(
-            void_ratio=e,
-            PI_pct=pi,
-            confining_pressure_kPa=s0,
-            shear_strain_pct=gamma,
-            OCR=ocr
-        )
-        gamma_r = self.darendeli_model.predict_gamma_r(pi, s0, OCR=ocr)
+        # 1. Darendeli Normalized Priors
         g_red_dar = self.darendeli_model.predict_modulus_reduction(gamma, pi, s0, OCR=ocr)
+        d_dar = self.darendeli_model.predict_damping(gamma, pi, s0, OCR=ocr)
+        gamma_r = self.darendeli_model.predict_gamma_r(pi, s0, OCR=ocr)
 
-        g_hd, d_hd = self.hd_model.predict(
-            void_ratio=e,
-            confining_pressure_kPa=s0,
-            shear_strain_pct=gamma
-        )
+        # 2. Hardin-Drnevich Normalized Priors
+        g_red_hd = self.hd_model.predict_modulus_reduction(gamma)
+        d_hd = self.hd_model.predict_damping(gamma)
 
-        # 2. Dimensionless Physics Interaction Features
+        # 3. Dimensionless Physics Interaction Features
         log_gamma = np.log10(np.maximum(gamma, 1e-6))
         log_confining = np.log10(np.maximum(s0 / self.pa, 1e-3))
         norm_strain = gamma / np.maximum(gamma_r, 1e-6)
         fe_jam = e ** (-1.3)
         fe_hardin = (2.973 - e) ** 2 / (1.0 + e)
         liquidity_index = (w - (ll - pi)) / np.maximum(pi, 1.0)
-        log_g_dar = np.log10(np.maximum(g_dar, 1e-2))
 
         feat_dict = {
             "Density_Mg_m3": density,
@@ -114,21 +110,19 @@ class FeatureEngineer:
             "Fe_jamiolkowski": fe_jam,
             "Fe_hardin": fe_hardin,
             "liquidity_index": liquidity_index,
-            "log_G_darendeli": log_g_dar,
+            "G_Gmax_darendeli": g_red_dar,
             "D_darendeli": d_dar,
-            "G_over_Gmax_darendeli": g_red_dar,
-            "G_hd": g_hd,
+            "gamma_r_darendeli": gamma_r,
+            "G_Gmax_hd": g_red_hd,
             "D_hd": d_hd
         }
 
         X = np.column_stack([feat_dict[col] for col in self.feature_names])
         priors = {
-            "G_darendeli": g_dar,
+            "G_Gmax_darendeli": g_red_dar,
             "D_darendeli": d_dar,
-            "log_G_darendeli": log_g_dar,
             "gamma_r": gamma_r,
-            "G_over_Gmax": g_red_dar,
-            "G_hd": g_hd,
+            "G_Gmax_hd": g_red_hd,
             "D_hd": d_hd
         }
         return X, priors
@@ -137,10 +131,17 @@ class FeatureEngineer:
 def enforce_monotonicity(
     strains: np.ndarray,
     values: np.ndarray,
-    direction: str = "decreasing"
+    direction: str = "decreasing",
+    anchor_at_zero: bool = True
 ) -> np.ndarray:
-    """Project predictions onto monotonic space per specimen curve."""
+    """
+    Project predictions onto monotonic space per specimen curve.
+    For G/Gmax: monotonic decreasing in (0, 1] and anchored to 1.0 at small strains.
+    For D: monotonic increasing with minimum damping plateau.
+    """
     if len(values) <= 1:
+        if direction == "decreasing":
+            return np.clip(values, 0.01, 1.0)
         return np.maximum(values, 0.0)
 
     order = np.argsort(strains)
@@ -158,14 +159,24 @@ def enforce_monotonicity(
         else:
             projected = np.minimum.accumulate(sorted_vals)
 
-    return np.maximum(projected[reverse_order], 0.0)
+    if not increasing:
+        # G/Gmax must be strictly in [0.01, 1.0] and anchored at small strains
+        projected = np.clip(projected, 0.01, 1.0)
+        if anchor_at_zero and sorted_strains[0] <= 1e-4:
+            projected[0] = 1.0
+            projected = np.minimum.accumulate(projected)
+    else:
+        projected = np.maximum(projected, 0.0)
+
+    return projected[reverse_order]
 
 
 class CatBoostSurrogate:
     """
-    Physics-Guided CatBoost Regressor with monotonic constraints and log-ratio target.
-    - Modulus: delta_log10_G = log10(G_meas) - log10(G_Darendeli)
-    - Damping: delta_D = D_meas - D_Darendeli
+    Physics-Guided CatBoost Regressor for G/Gmax and Damping D.
+    Enforces monotonic tree constraints:
+    - d(G/Gmax)/d(gamma) <= 0 (-1 on log_gamma)
+    - dD/d(gamma) >= 0 (+1 on log_gamma)
     """
 
     def __init__(
@@ -178,7 +189,7 @@ class CatBoostSurrogate:
         random_seed: int = 42
     ):
         self.gamma_feature_idx = gamma_feature_idx
-        self.model_g = CatBoostRegressor(
+        self.model_gg = CatBoostRegressor(
             iterations=iterations,
             learning_rate=learning_rate,
             depth=depth,
@@ -197,39 +208,39 @@ class CatBoostSurrogate:
             random_seed=random_seed
         )
 
-    def fit(self, X: np.ndarray, y_log_g_res: np.ndarray, y_d_res: np.ndarray):
-        self.model_g.fit(X, y_log_g_res)
-        self.model_d.fit(X, y_d_res)
+    def fit(self, X: np.ndarray, y_res_gg: np.ndarray, y_res_d: np.ndarray):
+        self.model_gg.fit(X, y_res_gg)
+        self.model_d.fit(X, y_res_d)
         return self
 
     def predict(
         self,
         X: np.ndarray,
-        log_g_dar: np.ndarray,
-        d_dar: np.ndarray,
+        val_gg_dar: np.ndarray,
+        val_d_dar: np.ndarray,
         strains: Optional[np.ndarray] = None,
         specimen_ids: Optional[np.ndarray] = None
     ) -> Tuple[np.ndarray, np.ndarray]:
-        pred_res_log_g = self.model_g.predict(X)
-        pred_g = 10.0 ** (log_g_dar + pred_res_log_g)
+        pred_res_gg = self.model_gg.predict(X)
+        pred_gg = np.clip(val_gg_dar + pred_res_gg, 0.01, 1.0)
 
         pred_res_d = self.model_d.predict(X)
-        pred_d = np.maximum(d_dar + pred_res_d, 0.0)
+        pred_d = np.maximum(val_d_dar + pred_res_d, 0.0)
 
         if specimen_ids is not None and strains is not None:
-            pred_g = np.array(pred_g, copy=True)
+            pred_gg = np.array(pred_gg, copy=True)
             pred_d = np.array(pred_d, copy=True)
             for spec in np.unique(specimen_ids):
                 idx = np.where(specimen_ids == spec)[0]
-                pred_g[idx] = enforce_monotonicity(strains[idx], pred_g[idx], direction="decreasing")
+                pred_gg[idx] = enforce_monotonicity(strains[idx], pred_gg[idx], direction="decreasing")
                 pred_d[idx] = enforce_monotonicity(strains[idx], pred_d[idx], direction="increasing")
 
-        return pred_g, pred_d
+        return pred_gg, pred_d
 
 
 class LightGBMSurrogate:
     """
-    Physics-Guided LightGBM Regressor with monotonic constraints and log-ratio target.
+    Physics-Guided LightGBM Regressor for G/Gmax and Damping D.
     """
 
     def __init__(
@@ -245,19 +256,19 @@ class LightGBMSurrogate:
         random_state: int = 42
     ):
         self.gamma_feature_idx = gamma_feature_idx
-        mc_g = [0] * n_features
-        mc_g[gamma_feature_idx] = -1
+        mc_gg = [0] * n_features
+        mc_gg[gamma_feature_idx] = -1
         mc_d = [0] * n_features
         mc_d[gamma_feature_idx] = 1
 
-        self.model_g = lgb.LGBMRegressor(
+        self.model_gg = lgb.LGBMRegressor(
             n_estimators=n_estimators,
             learning_rate=learning_rate,
             max_depth=max_depth,
             num_leaves=num_leaves,
             min_child_samples=min_child_samples,
             reg_lambda=reg_lambda,
-            monotone_constraints=mc_g,
+            monotone_constraints=mc_gg,
             random_state=random_state,
             verbose=-1
         )
@@ -273,34 +284,34 @@ class LightGBMSurrogate:
             verbose=-1
         )
 
-    def fit(self, X: np.ndarray, y_log_g_res: np.ndarray, y_d_res: np.ndarray):
-        self.model_g.fit(X, y_log_g_res)
-        self.model_d.fit(X, y_d_res)
+    def fit(self, X: np.ndarray, y_res_gg: np.ndarray, y_res_d: np.ndarray):
+        self.model_gg.fit(X, y_res_gg)
+        self.model_d.fit(X, y_res_d)
         return self
 
     def predict(
         self,
         X: np.ndarray,
-        log_g_dar: np.ndarray,
-        d_dar: np.ndarray,
+        val_gg_dar: np.ndarray,
+        val_d_dar: np.ndarray,
         strains: Optional[np.ndarray] = None,
         specimen_ids: Optional[np.ndarray] = None
     ) -> Tuple[np.ndarray, np.ndarray]:
-        pred_res_log_g = self.model_g.predict(X)
-        pred_g = 10.0 ** (log_g_dar + pred_res_log_g)
+        pred_res_gg = self.model_gg.predict(X)
+        pred_gg = np.clip(val_gg_dar + pred_res_gg, 0.01, 1.0)
 
         pred_res_d = self.model_d.predict(X)
-        pred_d = np.maximum(d_dar + pred_res_d, 0.0)
+        pred_d = np.maximum(val_d_dar + pred_res_d, 0.0)
 
         if specimen_ids is not None and strains is not None:
-            pred_g = np.array(pred_g, copy=True)
+            pred_gg = np.array(pred_gg, copy=True)
             pred_d = np.array(pred_d, copy=True)
             for spec in np.unique(specimen_ids):
                 idx = np.where(specimen_ids == spec)[0]
-                pred_g[idx] = enforce_monotonicity(strains[idx], pred_g[idx], direction="decreasing")
+                pred_gg[idx] = enforce_monotonicity(strains[idx], pred_gg[idx], direction="decreasing")
                 pred_d[idx] = enforce_monotonicity(strains[idx], pred_d[idx], direction="increasing")
 
-        return pred_g, pred_d
+        return pred_gg, pred_d
 
 
 class ExtraTreesSurrogate:
@@ -315,7 +326,7 @@ class ExtraTreesSurrogate:
         min_samples_split: int = 4,
         random_state: int = 42
     ):
-        self.model_g = ExtraTreesRegressor(
+        self.model_gg = ExtraTreesRegressor(
             n_estimators=n_estimators,
             max_depth=max_depth,
             min_samples_split=min_samples_split,
@@ -330,34 +341,34 @@ class ExtraTreesSurrogate:
             n_jobs=-1
         )
 
-    def fit(self, X: np.ndarray, y_log_g_res: np.ndarray, y_d_res: np.ndarray):
-        self.model_g.fit(X, y_log_g_res)
-        self.model_d.fit(X, y_d_res)
+    def fit(self, X: np.ndarray, y_res_gg: np.ndarray, y_res_d: np.ndarray):
+        self.model_gg.fit(X, y_res_gg)
+        self.model_d.fit(X, y_res_d)
         return self
 
     def predict(
         self,
         X: np.ndarray,
-        log_g_dar: np.ndarray,
-        d_dar: np.ndarray,
+        val_gg_dar: np.ndarray,
+        val_d_dar: np.ndarray,
         strains: Optional[np.ndarray] = None,
         specimen_ids: Optional[np.ndarray] = None
     ) -> Tuple[np.ndarray, np.ndarray]:
-        pred_res_log_g = self.model_g.predict(X)
-        pred_g = 10.0 ** (log_g_dar + pred_res_log_g)
+        pred_res_gg = self.model_gg.predict(X)
+        pred_gg = np.clip(val_gg_dar + pred_res_gg, 0.01, 1.0)
 
         pred_res_d = self.model_d.predict(X)
-        pred_d = np.maximum(d_dar + pred_res_d, 0.0)
+        pred_d = np.maximum(val_d_dar + pred_res_d, 0.0)
 
         if specimen_ids is not None and strains is not None:
-            pred_g = np.array(pred_g, copy=True)
+            pred_gg = np.array(pred_gg, copy=True)
             pred_d = np.array(pred_d, copy=True)
             for spec in np.unique(specimen_ids):
                 idx = np.where(specimen_ids == spec)[0]
-                pred_g[idx] = enforce_monotonicity(strains[idx], pred_g[idx], direction="decreasing")
+                pred_gg[idx] = enforce_monotonicity(strains[idx], pred_gg[idx], direction="decreasing")
                 pred_d[idx] = enforce_monotonicity(strains[idx], pred_d[idx], direction="increasing")
 
-        return pred_g, pred_d
+        return pred_gg, pred_d
 
 
 class GPSurrogate:
@@ -374,11 +385,11 @@ class GPSurrogate:
         self.random_state = random_state
         self.scaler = StandardScaler()
 
-        kernel_g = C(1.0, (1e-2, 1e3)) * Matern(length_scale=1.0, length_scale_bounds=(1e-1, 1e2), nu=2.5) + WhiteKernel(noise_level=0.1, noise_level_bounds=(1e-3, 1.0))
+        kernel_gg = C(1.0, (1e-2, 1e3)) * Matern(length_scale=1.0, length_scale_bounds=(1e-1, 1e2), nu=2.5) + WhiteKernel(noise_level=0.1, noise_level_bounds=(1e-3, 1.0))
         kernel_d = C(1.0, (1e-2, 1e3)) * Matern(length_scale=1.0, length_scale_bounds=(1e-1, 1e2), nu=2.5) + WhiteKernel(noise_level=0.1, noise_level_bounds=(1e-3, 1.0))
 
-        self.model_g = GaussianProcessRegressor(
-            kernel=kernel_g,
+        self.model_gg = GaussianProcessRegressor(
+            kernel=kernel_gg,
             normalize_y=True,
             n_restarts_optimizer=1,
             random_state=random_state
@@ -390,56 +401,50 @@ class GPSurrogate:
             random_state=random_state
         )
 
-    def fit(self, X: np.ndarray, y_log_g_res: np.ndarray, y_d_res: np.ndarray):
+    def fit(self, X: np.ndarray, y_res_gg: np.ndarray, y_res_d: np.ndarray):
         X_scaled = self.scaler.fit_transform(X)
         n = len(X)
         if n > self.max_train_samples:
             rng = np.random.RandomState(self.random_state)
             sub_idx = rng.choice(n, size=self.max_train_samples, replace=False)
-            X_fit, yg_fit, yd_fit = X_scaled[sub_idx], y_log_g_res[sub_idx], y_d_res[sub_idx]
+            X_fit, ygg_fit, yd_fit = X_scaled[sub_idx], y_res_gg[sub_idx], y_res_d[sub_idx]
         else:
-            X_fit, yg_fit, yd_fit = X_scaled, y_log_g_res, y_d_res
+            X_fit, ygg_fit, yd_fit = X_scaled, y_res_gg, y_res_d
 
-        self.model_g.fit(X_fit, yg_fit)
+        self.model_gg.fit(X_fit, ygg_fit)
         self.model_d.fit(X_fit, yd_fit)
         return self
 
     def predict(
         self,
         X: np.ndarray,
-        log_g_dar: np.ndarray,
-        d_dar: np.ndarray,
+        val_gg_dar: np.ndarray,
+        val_d_dar: np.ndarray,
         return_ci: bool = True
     ) -> Tuple[np.ndarray, np.ndarray, Optional[Dict[str, np.ndarray]]]:
         X_scaled = self.scaler.transform(X)
-        mean_res_g, std_res_g = self.model_g.predict(X_scaled, return_std=True)
+        mean_res_gg, std_res_gg = self.model_gg.predict(X_scaled, return_std=True)
         mean_res_d, std_res_d = self.model_d.predict(X_scaled, return_std=True)
 
-        mean_g = 10.0 ** (log_g_dar + mean_res_g)
-        mean_d = np.maximum(d_dar + mean_res_d, 0.0)
-
-        # 95% Confidence Intervals
-        g_low = 10.0 ** (log_g_dar + mean_res_g - 1.96 * std_res_g)
-        g_high = 10.0 ** (log_g_dar + mean_res_g + 1.96 * std_res_g)
-        d_low = np.maximum(d_dar + mean_res_d - 1.96 * std_res_d, 0.0)
-        d_high = d_dar + mean_res_d + 1.96 * std_res_d
+        mean_gg = np.clip(val_gg_dar + mean_res_gg, 0.01, 1.0)
+        mean_d = np.maximum(val_d_dar + mean_res_d, 0.0)
 
         ci_dict = {
-            "g_std": std_res_g,
-            "g_ci_lower": g_low,
-            "g_ci_upper": g_high,
+            "gg_std": std_res_gg,
+            "gg_ci_lower": np.clip(mean_gg - 1.96 * std_res_gg, 0.01, 1.0),
+            "gg_ci_upper": np.clip(mean_gg + 1.96 * std_res_gg, 0.01, 1.0),
             "d_std": std_res_d,
-            "d_ci_lower": d_low,
-            "d_ci_upper": d_high
+            "d_ci_lower": np.maximum(mean_d - 1.96 * std_res_d, 0.0),
+            "d_ci_upper": mean_d + 1.96 * std_res_d
         }
 
-        return mean_g, mean_d, ci_dict
+        return mean_gg, mean_d, ci_dict
 
 
 class PhysicsEnsembleSurrogate:
     """
-    Physics-Constrained Blending Ensemble combining CatBoost, LightGBM, and ExtraTrees.
-    Enforces strict physical monotonicity on the blended curves.
+    Physics-Constrained Blending Ensemble combining CatBoost, ExtraTrees, and LightGBM.
+    Enforces strict physical monotonicity on G/Gmax and Damping D.
     """
 
     def __init__(
@@ -452,65 +457,62 @@ class PhysicsEnsembleSurrogate:
         self.lgb = LightGBMSurrogate(n_estimators=250, learning_rate=0.06, max_depth=6, gamma_feature_idx=gamma_feature_idx, n_features=n_features, random_state=random_state)
         self.et = ExtraTreesSurrogate(n_estimators=200, max_depth=14, min_samples_split=4, random_state=random_state)
 
-    def fit(self, X: np.ndarray, y_log_g_res: np.ndarray, y_d_res: np.ndarray):
-        self.cb.fit(X, y_log_g_res, y_d_res)
-        self.lgb.fit(X, y_log_g_res, y_d_res)
-        self.et.fit(X, y_log_g_res, y_d_res)
+    def fit(self, X: np.ndarray, y_res_gg: np.ndarray, y_res_d: np.ndarray):
+        self.cb.fit(X, y_res_gg, y_res_d)
+        self.lgb.fit(X, y_res_gg, y_res_d)
+        self.et.fit(X, y_res_gg, y_res_d)
         return self
 
     def predict(
         self,
         X: np.ndarray,
-        log_g_dar: np.ndarray,
-        d_dar: np.ndarray,
+        val_gg_dar: np.ndarray,
+        val_d_dar: np.ndarray,
         strains: Optional[np.ndarray] = None,
         specimen_ids: Optional[np.ndarray] = None
     ) -> Tuple[np.ndarray, np.ndarray]:
-        g_cb, d_cb = self.cb.predict(X, log_g_dar, d_dar)
-        g_lgb, d_lgb = self.lgb.predict(X, log_g_dar, d_dar)
-        g_et, d_et = self.et.predict(X, log_g_dar, d_dar)
+        gg_cb, d_cb = self.cb.predict(X, val_gg_dar, val_d_dar)
+        gg_lgb, d_lgb = self.lgb.predict(X, val_gg_dar, val_d_dar)
+        gg_et, d_et = self.et.predict(X, val_gg_dar, val_d_dar)
 
         # Weighted blend (40% CatBoost, 35% ExtraTrees, 25% LightGBM)
-        blend_g = 0.40 * g_cb + 0.35 * g_et + 0.25 * g_lgb
+        blend_gg = 0.40 * gg_cb + 0.35 * gg_et + 0.25 * gg_lgb
         blend_d = 0.40 * d_cb + 0.35 * d_et + 0.25 * d_lgb
 
         if specimen_ids is not None and strains is not None:
-            blend_g = np.array(blend_g, copy=True)
+            blend_gg = np.array(blend_gg, copy=True)
             blend_d = np.array(blend_d, copy=True)
             for spec in np.unique(specimen_ids):
                 idx = np.where(specimen_ids == spec)[0]
-                blend_g[idx] = enforce_monotonicity(strains[idx], blend_g[idx], direction="decreasing")
+                blend_gg[idx] = enforce_monotonicity(strains[idx], blend_gg[idx], direction="decreasing")
                 blend_d[idx] = enforce_monotonicity(strains[idx], blend_d[idx], direction="increasing")
 
-        return blend_g, blend_d
+        return blend_gg, blend_d
 
 
 class ConformalPredictor:
     """
     Split/CV Conformal Prediction providing guaranteed 95% coverage intervals.
-    Uses log-scale nonconformity for modulus and absolute nonconformity for damping.
     """
 
     def __init__(self, alpha: float = 0.05):
         self.alpha = alpha
-        self.q_g = None
+        self.q_gg = None
         self.q_d = None
 
     def calibrate(
         self,
-        y_g_true: np.ndarray,
-        y_g_pred: np.ndarray,
+        y_gg_true: np.ndarray,
+        y_gg_pred: np.ndarray,
         y_d_true: np.ndarray,
         y_d_pred: np.ndarray
     ):
         """Compute nonconformity quantiles from out-of-fold predictions."""
-        # Log nonconformity score for G
-        s_g = np.abs(np.log10(np.maximum(y_g_true, 1e-4)) - np.log10(np.maximum(y_g_pred, 1e-4)))
-        n_g = len(s_g)
-        quantile_level_g = np.clip(np.ceil((n_g + 1) * (1.0 - self.alpha)) / n_g, 0.0, 1.0)
-        self.q_g = float(np.quantile(s_g, quantile_level_g))
+        s_gg = np.abs(y_gg_true - y_gg_pred)
+        n_gg = len(s_gg)
+        quantile_level_gg = np.clip(np.ceil((n_gg + 1) * (1.0 - self.alpha)) / n_gg, 0.0, 1.0)
+        self.q_gg = float(np.quantile(s_gg, quantile_level_gg))
 
-        # Absolute nonconformity score for D
         s_d = np.abs(y_d_true - y_d_pred)
         n_d = len(s_d)
         quantile_level_d = np.clip(np.ceil((n_d + 1) * (1.0 - self.alpha)) / n_d, 0.0, 1.0)
@@ -520,24 +522,24 @@ class ConformalPredictor:
 
     def predict_intervals(
         self,
-        y_g_pred: np.ndarray,
+        y_gg_pred: np.ndarray,
         y_d_pred: np.ndarray
     ) -> Dict[str, np.ndarray]:
         """Compute 95% conformal prediction intervals around point predictions."""
-        if self.q_g is None or self.q_d is None:
+        if self.q_gg is None or self.q_d is None:
             raise ValueError("ConformalPredictor must be calibrated before predicting intervals.")
 
-        g_lower = y_g_pred * (10.0 ** (-self.q_g))
-        g_upper = y_g_pred * (10.0 ** (+self.q_g))
+        gg_lower = np.clip(y_gg_pred - self.q_gg, 0.01, 1.0)
+        gg_upper = np.clip(y_gg_pred + self.q_gg, 0.01, 1.0)
 
         d_lower = np.maximum(y_d_pred - self.q_d, 0.0)
         d_upper = y_d_pred + self.q_d
 
         return {
-            "g_ci_lower": g_lower,
-            "g_ci_upper": g_upper,
+            "gg_ci_lower": gg_lower,
+            "gg_ci_upper": gg_upper,
             "d_ci_lower": d_lower,
             "d_ci_upper": d_upper,
-            "q_g_log": self.q_g,
-            "q_d_abs": self.q_d
+            "q_gg": self.q_gg,
+            "q_d": self.q_d
         }

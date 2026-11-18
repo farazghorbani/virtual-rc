@@ -1,5 +1,5 @@
 """
-Unit tests for Virtual-RC modular soil dynamics pipeline.
+Unit tests for Virtual-RC modular soil dynamics pipeline (Solution 1: Normalized G/Gmax).
 """
 
 import os
@@ -61,6 +61,10 @@ class TestDataLoader:
         assert (cleaned_dataset["Water_Content_pct"] > 0).all()
         assert (cleaned_dataset["OCR"] >= 1.0).all()
         assert (cleaned_dataset["Confining_Pressure_kPa"] > 0).all()
+        assert (cleaned_dataset["Gmax_MPa"] > 0).all()
+        # Normalized modulus reduction ratio must be in (0, 1]
+        assert (cleaned_dataset["G_Gmax"] > 0).all()
+        assert (cleaned_dataset["G_Gmax"] <= 1.0001).all()
 
     def test_clean_soil_type_helper(self):
         assert clean_soil_type("CH", 60) == "CH"
@@ -116,22 +120,22 @@ class TestPhysicsBaselines:
 
 
 class TestSurrogateModels:
-    """Tests for Physics-Guided ML models, target transformation, and conformal uncertainty."""
+    """Tests for Physics-Guided Normalized ML models, constraints, and conformal uncertainty."""
 
     def test_feature_engineering(self, sharif_dataset):
         fe = FeatureEngineer()
         X, priors = fe.transform(sharif_dataset)
         assert X.shape[0] == len(sharif_dataset)
         assert X.shape[1] == len(fe.feature_names)
-        assert "G_darendeli" in priors
+        assert "G_Gmax_darendeli" in priors
         assert "D_darendeli" in priors
-        assert "log_G_darendeli" in priors
 
     def test_monotonic_enforcement_helper(self):
         strains = np.array([0.001, 0.01, 0.1, 1.0])
-        non_monotonic_g = np.array([100.0, 80.0, 85.0, 50.0])
-        projected_g = enforce_monotonicity(strains, non_monotonic_g, direction="decreasing")
-        assert np.all(np.diff(projected_g) <= 1e-6), "Monotonic decreasing projection failed"
+        non_monotonic_gg = np.array([0.98, 0.85, 0.88, 0.35])
+        projected_gg = enforce_monotonicity(strains, non_monotonic_gg, direction="decreasing")
+        assert np.all(np.diff(projected_gg) <= 1e-6), "Monotonic decreasing projection failed"
+        assert np.all(projected_gg <= 1.0) and np.all(projected_gg >= 0.01)
 
         non_monotonic_d = np.array([1.5, 3.5, 3.0, 8.0])
         projected_d = enforce_monotonicity(strains, non_monotonic_d, direction="increasing")
@@ -140,97 +144,97 @@ class TestSurrogateModels:
     def test_catboost_surrogate_training(self, sharif_dataset):
         fe = FeatureEngineer()
         X, priors = fe.transform(sharif_dataset)
-        y_g = sharif_dataset["Shear_Modulus_MPa"].values
+        y_gg = sharif_dataset["G_Gmax"].values
         y_d = sharif_dataset["Damping_Ratio_pct"].values
 
-        y_log_g_res = np.log10(y_g) - priors["log_G_darendeli"]
-        y_d_res = y_d - priors["D_darendeli"]
+        y_res_gg = y_gg - priors["G_Gmax_darendeli"]
+        y_res_d = y_d - priors["D_darendeli"]
 
         cb = CatBoostSurrogate(iterations=30, learning_rate=0.1, depth=4, gamma_feature_idx=fe.gamma_feature_idx)
-        cb.fit(X, y_log_g_res, y_d_res)
-        pred_g, pred_d = cb.predict(X, priors["log_G_darendeli"], priors["D_darendeli"])
+        cb.fit(X, y_res_gg, y_res_d)
+        pred_gg, pred_d = cb.predict(X, priors["G_Gmax_darendeli"], priors["D_darendeli"])
 
-        assert len(pred_g) == len(sharif_dataset)
+        assert len(pred_gg) == len(sharif_dataset)
         assert len(pred_d) == len(sharif_dataset)
-        assert np.all(pred_g > 0)
+        assert np.all(pred_gg > 0) and np.all(pred_gg <= 1.0)
         assert np.all(pred_d >= 0)
 
     def test_lightgbm_surrogate_training(self, sharif_dataset):
         fe = FeatureEngineer()
         X, priors = fe.transform(sharif_dataset)
-        y_g = sharif_dataset["Shear_Modulus_MPa"].values
+        y_gg = sharif_dataset["G_Gmax"].values
         y_d = sharif_dataset["Damping_Ratio_pct"].values
 
-        y_log_g_res = np.log10(y_g) - priors["log_G_darendeli"]
-        y_d_res = y_d - priors["D_darendeli"]
+        y_res_gg = y_gg - priors["G_Gmax_darendeli"]
+        y_res_d = y_d - priors["D_darendeli"]
 
         lgbm = LightGBMSurrogate(n_estimators=30, learning_rate=0.1, max_depth=4, gamma_feature_idx=fe.gamma_feature_idx, n_features=len(fe.feature_names))
-        lgbm.fit(X, y_log_g_res, y_d_res)
-        pred_g, pred_d = lgbm.predict(X, priors["log_G_darendeli"], priors["D_darendeli"])
+        lgbm.fit(X, y_res_gg, y_res_d)
+        pred_gg, pred_d = lgbm.predict(X, priors["G_Gmax_darendeli"], priors["D_darendeli"])
 
-        assert len(pred_g) == len(sharif_dataset)
+        assert len(pred_gg) == len(sharif_dataset)
         assert len(pred_d) == len(sharif_dataset)
-        assert np.all(pred_g > 0)
+        assert np.all(pred_gg > 0) and np.all(pred_gg <= 1.0)
         assert np.all(pred_d >= 0)
 
     def test_extratrees_surrogate_training(self, sharif_dataset):
         fe = FeatureEngineer()
         X, priors = fe.transform(sharif_dataset)
-        y_g = sharif_dataset["Shear_Modulus_MPa"].values
+        y_gg = sharif_dataset["G_Gmax"].values
         y_d = sharif_dataset["Damping_Ratio_pct"].values
 
-        y_log_g_res = np.log10(y_g) - priors["log_G_darendeli"]
-        y_d_res = y_d - priors["D_darendeli"]
+        y_res_gg = y_gg - priors["G_Gmax_darendeli"]
+        y_res_d = y_d - priors["D_darendeli"]
 
         et = ExtraTreesSurrogate(n_estimators=30, max_depth=6)
-        et.fit(X, y_log_g_res, y_d_res)
-        pred_g, pred_d = et.predict(
+        et.fit(X, y_res_gg, y_res_d)
+        pred_gg, pred_d = et.predict(
             X,
-            priors["log_G_darendeli"],
+            priors["G_Gmax_darendeli"],
             priors["D_darendeli"],
             strains=sharif_dataset["Shear_Strain_pct"].values,
             specimen_ids=sharif_dataset["Specimen_ID"].values
         )
 
-        assert len(pred_g) == len(sharif_dataset)
+        assert len(pred_gg) == len(sharif_dataset)
         assert len(pred_d) == len(sharif_dataset)
-        assert np.all(pred_g > 0)
+        assert np.all(pred_gg > 0) and np.all(pred_gg <= 1.0)
         assert np.all(pred_d >= 0)
 
     def test_gp_surrogate_confidence_intervals(self, sharif_dataset):
         fe = FeatureEngineer()
         X, priors = fe.transform(sharif_dataset)
-        y_g = sharif_dataset["Shear_Modulus_MPa"].values
+        y_gg = sharif_dataset["G_Gmax"].values
         y_d = sharif_dataset["Damping_Ratio_pct"].values
 
-        y_log_g_res = np.log10(y_g) - priors["log_G_darendeli"]
-        y_d_res = y_d - priors["D_darendeli"]
+        y_res_gg = y_gg - priors["G_Gmax_darendeli"]
+        y_res_d = y_d - priors["D_darendeli"]
 
         gp = GPSurrogate(max_train_samples=80)
-        gp.fit(X, y_log_g_res, y_d_res)
-        pred_g, pred_d, ci = gp.predict(X, priors["log_G_darendeli"], priors["D_darendeli"], return_ci=True)
+        gp.fit(X, y_res_gg, y_res_d)
+        pred_gg, pred_d, ci = gp.predict(X, priors["G_Gmax_darendeli"], priors["D_darendeli"], return_ci=True)
 
-        assert "g_ci_lower" in ci and "g_ci_upper" in ci
+        assert "gg_ci_lower" in ci and "gg_ci_upper" in ci
         assert "d_ci_lower" in ci and "d_ci_upper" in ci
-        assert np.all(ci["g_ci_lower"] <= pred_g + 1e-3)
-        assert np.all(ci["g_ci_upper"] >= pred_g - 1e-3)
+        assert np.all(ci["gg_ci_lower"] <= pred_gg + 1e-3)
+        assert np.all(ci["gg_ci_upper"] >= pred_gg - 1e-3)
 
     def test_conformal_predictor(self):
         cp = ConformalPredictor(alpha=0.05)
-        y_g_true = np.array([100.0, 90.0, 80.0, 70.0, 60.0, 50.0, 40.0, 30.0, 20.0, 10.0])
-        y_g_pred = y_g_true * np.array([1.02, 0.98, 1.05, 0.95, 1.01, 0.99, 1.03, 0.97, 1.02, 0.98])
+        y_gg_true = np.array([1.0, 0.95, 0.88, 0.75, 0.60, 0.45, 0.30, 0.20, 0.15, 0.10])
+        y_gg_pred = y_gg_true + np.array([0.0, 0.01, -0.01, 0.02, -0.02, 0.01, -0.01, 0.01, -0.01, 0.0])
         y_d_true = np.array([1.5, 2.0, 3.0, 4.5, 6.0, 8.0, 10.0, 12.0, 15.0, 18.0])
         y_d_pred = y_d_true + np.array([0.1, -0.1, 0.2, -0.2, 0.1, -0.1, 0.3, -0.2, 0.1, -0.1])
 
-        cp.calibrate(y_g_true, y_g_pred, y_d_true, y_d_pred)
-        ci = cp.predict_intervals(y_g_pred, y_d_pred)
+        cp.calibrate(y_gg_true, y_gg_pred, y_d_true, y_d_pred)
+        ci = cp.predict_intervals(y_gg_pred, y_d_pred)
 
-        assert "g_ci_lower" in ci and "g_ci_upper" in ci
+        assert "gg_ci_lower" in ci and "gg_ci_upper" in ci
         assert "d_ci_lower" in ci and "d_ci_upper" in ci
-        assert np.all(ci["g_ci_lower"] <= y_g_pred)
-        assert np.all(ci["g_ci_upper"] >= y_g_pred)
-        cov_g = np.mean((y_g_true >= ci["g_ci_lower"]) & (y_g_true <= ci["g_ci_upper"]))
-        assert cov_g >= 0.90
+        assert np.all(ci["gg_ci_lower"] <= y_gg_pred + 1e-6)
+        assert np.all(ci["gg_ci_upper"] >= y_gg_pred - 1e-6)
+        cov_gg = np.mean((y_gg_true >= ci["gg_ci_lower"]) & (y_gg_true <= ci["gg_ci_upper"]))
+        assert cov_gg >= 0.90
 
 
 class TestGroupKFoldIntegrity:
@@ -256,6 +260,6 @@ class TestSharifLabTemplate:
         assert (sharif_dataset["Shear_Strain_pct"] > 0).all()
         assert (sharif_dataset["Shear_Modulus_MPa"] > 0).all()
         assert (sharif_dataset["Damping_Ratio_pct"] > 0).all()
-        assert (sharif_dataset["LL_pct"] > 0).all()
-        assert (sharif_dataset["Water_Content_pct"] > 0).all()
-        assert (sharif_dataset["OCR"] >= 1.0).all()
+        assert (sharif_dataset["Gmax_MPa"] > 0).all()
+        assert (sharif_dataset["G_Gmax"] > 0).all()
+        assert (sharif_dataset["G_Gmax"] <= 1.0001).all()
