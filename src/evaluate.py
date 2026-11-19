@@ -32,6 +32,7 @@ from src.surrogate_rc import (
     PhysicsEnsembleSurrogate,
     ConformalPredictor
 )
+from src.pinn_rc import MonoPINNSurrogate
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
@@ -56,7 +57,7 @@ def run_cross_validation(
     Run strict GroupKFold cross-validation grouped by Specimen_ID.
     """
     if models_to_run is None:
-        models_to_run = ["baseline", "catboost", "lightgbm", "extratrees", "gpr", "ensemble"]
+        models_to_run = ["baseline", "catboost", "lightgbm", "extratrees", "gpr", "pinn", "ensemble"]
 
     logger.info(f"Setting up {n_splits}-fold GroupKFold by Specimen_ID across {len(df)} points...")
     groups = df["Specimen_ID"].values
@@ -97,6 +98,11 @@ def run_cross_validation(
             "gg_ci_upper": np.zeros(len(df)),
             "d_ci_lower": np.zeros(len(df)),
             "d_ci_upper": np.zeros(len(df))
+        },
+        "pinn": {
+            "gg": np.zeros(len(df)),
+            "d": np.zeros(len(df)),
+            "g_anchored": np.zeros(len(df))
         },
         "ensemble": {
             "gg": np.zeros(len(df)),
@@ -160,6 +166,21 @@ def run_cross_validation(
             preds["gpr"]["d_ci_lower"][val_idx] = ci_gp["d_ci_lower"]
             preds["gpr"]["d_ci_upper"][val_idx] = ci_gp["d_ci_upper"]
 
+        if "pinn" in models_to_run:
+            pinn = MonoPINNSurrogate(
+                hidden_dim=64,
+                num_layers=3,
+                lr=2e-3,
+                epochs=350,
+                batch_size=64,
+                seed=42 + fold
+            )
+            pinn.fit(X_train, y_gg[train_idx], y_d[train_idx], strains=strains[train_idx])
+            pred_gg_pinn, pred_d_pinn = pinn.predict(X_val, strains=val_strains)
+            preds["pinn"]["gg"][val_idx] = pred_gg_pinn
+            preds["pinn"]["d"][val_idx] = pred_d_pinn
+            preds["pinn"]["g_anchored"][val_idx] = pred_gg_pinn * val_gmax
+
         if "ensemble" in models_to_run:
             # Weighted ensemble combination
             gg_ens = 0.40 * preds["catboost"]["gg"][val_idx] + 0.35 * preds["extratrees"]["gg"][val_idx] + 0.25 * preds["lightgbm"]["gg"][val_idx]
@@ -212,6 +233,7 @@ def run_cross_validation(
             "lightgbm": "LightGBM (Monotonic)",
             "extratrees": "ExtraTrees (Isotonic)",
             "gpr": "Gaussian Process Regressor (GPR)",
+            "pinn": "MONO-PINN (PyTorch)",
             "ensemble": "Physics-Constrained Ensemble"
         }
 
@@ -245,26 +267,27 @@ def export_plots(
     models = [
         ("baseline", "Physics Baseline (Darendeli)"),
         ("catboost", "CatBoost (Monotonic)"),
+        ("pinn", "MONO-PINN (PyTorch)"),
         ("extratrees", "ExtraTrees (Isotonic)"),
         ("ensemble", "Physics-Constrained Ensemble")
     ]
 
-    # 1. Parity Plot for Normalized Modulus Reduction G/Gmax (4 Panels)
-    fig, axes = plt.subplots(1, 4, figsize=(22, 5.2), sharex=True, sharey=True)
+    # 1. Parity Plot for Normalized Modulus Reduction G/Gmax (5 Panels)
+    fig, axes = plt.subplots(1, 5, figsize=(26, 5.2), sharex=True, sharey=True)
     for ax, (key, title) in zip(axes, models):
         pred = preds[key]["gg"]
         r2, mae = evaluate_predictions(y_gg, pred)
-        color = "#2ca02c" if key == "ensemble" else "#1f77b4"
+        color = "#2ca02c" if key == "ensemble" else ("#d95f02" if key == "pinn" else "#1f77b4")
         ax.scatter(y_gg, pred, alpha=0.35, edgecolors="none", s=22, c=color)
         ax.plot([0, 1.0], [0, 1.0], "r--", linewidth=1.8, label="Ideal 1:1")
-        ax.set_title(f"{title}\n$R^2$: {r2:.4f} | MAE: {mae:.4f}", fontsize=11, fontweight="bold")
+        ax.set_title(f"{title}\n$R^2$: {r2:.4f} | MAE: {mae:.4f}", fontsize=10.5, fontweight="bold")
         ax.set_xlabel("Experimental $G/G_{\\max}$ [-]", fontsize=11)
         ax.set_xlim(0, 1.05)
         ax.set_ylim(0, 1.05)
         ax.grid(True, linestyle=":", alpha=0.6)
         if ax == axes[0]:
             ax.set_ylabel("Predicted $G/G_{\\max}$ [-]", fontsize=11)
-        ax.legend(loc="upper left", fontsize=9)
+        ax.legend(loc="upper left", fontsize=8.5)
 
     plt.suptitle("Normalized Modulus Reduction $G/G_{\\max}$ Parity Across Unseen Test Specimens (GroupKFold)", fontsize=13, y=1.02)
     plt.tight_layout()
@@ -273,23 +296,23 @@ def export_plots(
     plt.close()
     logger.info(f"Saved: {gg_parity_path}")
 
-    # 2. Parity Plot for Material Damping Ratio D (4 Panels)
-    fig, axes = plt.subplots(1, 4, figsize=(22, 5.2), sharex=True, sharey=True)
+    # 2. Parity Plot for Material Damping Ratio D (5 Panels)
+    fig, axes = plt.subplots(1, 5, figsize=(26, 5.2), sharex=True, sharey=True)
     max_d = max(np.max(y_d), 20) * 1.05
     for ax, (key, title) in zip(axes, models):
         pred = preds[key]["d"]
         r2, mae = evaluate_predictions(y_d, pred)
-        color = "#2ca02c" if key == "ensemble" else "#ff7f0e"
+        color = "#2ca02c" if key == "ensemble" else ("#d95f02" if key == "pinn" else "#ff7f0e")
         ax.scatter(y_d, pred, alpha=0.35, edgecolors="none", s=22, c=color)
         ax.plot([0, max_d], [0, max_d], "r--", linewidth=1.8, label="Ideal 1:1")
-        ax.set_title(f"{title}\n$R^2$: {r2:.4f} | MAE: {mae:.2f} %", fontsize=11, fontweight="bold")
+        ax.set_title(f"{title}\n$R^2$: {r2:.4f} | MAE: {mae:.2f} %", fontsize=10.5, fontweight="bold")
         ax.set_xlabel("Experimental $D$ [%]", fontsize=11)
         ax.set_xlim(0, max_d)
         ax.set_ylim(0, max_d)
         ax.grid(True, linestyle=":", alpha=0.6)
         if ax == axes[0]:
             ax.set_ylabel("Predicted $D$ [%]", fontsize=11)
-        ax.legend(loc="upper left", fontsize=9)
+        ax.legend(loc="upper left", fontsize=8.5)
 
     plt.suptitle("Material Damping Ratio $D$ Parity Across Unseen Test Specimens (GroupKFold)", fontsize=13, y=1.02)
     plt.tight_layout()
@@ -298,23 +321,23 @@ def export_plots(
     plt.close()
     logger.info(f"Saved: {d_parity_path}")
 
-    # 3. Parity Plot for Anchored Shear Modulus G = (G/Gmax)_pred * Gmax (4 Panels)
-    fig, axes = plt.subplots(1, 4, figsize=(22, 5.2), sharex=True, sharey=True)
+    # 3. Parity Plot for Anchored Shear Modulus G = (G/Gmax)_pred * Gmax (5 Panels)
+    fig, axes = plt.subplots(1, 5, figsize=(26, 5.2), sharex=True, sharey=True)
     max_g = max(np.max(y_g), 150) * 1.05
     for ax, (key, title) in zip(axes, models):
         pred = preds[key]["g_anchored"]
         r2, mae = evaluate_predictions(y_g, pred)
-        color = "#2ca02c" if key == "ensemble" else "#9467bd"
+        color = "#2ca02c" if key == "ensemble" else ("#d95f02" if key == "pinn" else "#9467bd")
         ax.scatter(y_g, pred, alpha=0.35, edgecolors="none", s=22, c=color)
         ax.plot([0, max_g], [0, max_g], "r--", linewidth=1.8, label="Ideal 1:1")
-        ax.set_title(f"{title}\n$R^2$: {r2:.4f} | MAE: {mae:.2f} MPa", fontsize=11, fontweight="bold")
+        ax.set_title(f"{title}\n$R^2$: {r2:.4f} | MAE: {mae:.2f} MPa", fontsize=10.5, fontweight="bold")
         ax.set_xlabel("Experimental $G$ [MPa]", fontsize=11)
         ax.set_xlim(0, max_g)
         ax.set_ylim(0, max_g)
         ax.grid(True, linestyle=":", alpha=0.6)
         if ax == axes[0]:
             ax.set_ylabel("Anchored $G$ [MPa]", fontsize=11)
-        ax.legend(loc="upper left", fontsize=9)
+        ax.legend(loc="upper left", fontsize=8.5)
 
     plt.suptitle("Field $V_s$ / Bender-Element Anchored Modulus $G = (G/G_{\\max}) \\times G_{\\max}$ Parity", fontsize=13, y=1.02)
     plt.tight_layout()
@@ -350,8 +373,9 @@ def export_plots(
         # Normalized modulus reduction curve G/Gmax
         ax_g.semilogx(gamma, true_gg, "ko", markersize=6, label="Ground Truth", zorder=6)
         ax_g.semilogx(gamma, preds["baseline"]["gg"][idx], "k--", alpha=0.7, label="Physics Baseline")
-        ax_g.semilogx(gamma, preds["catboost"]["gg"][idx], "b:", linewidth=1.5, label="CatBoost")
-        ax_g.semilogx(gamma, preds["extratrees"]["gg"][idx], "m-.", linewidth=1.5, label="ExtraTrees")
+        ax_g.semilogx(gamma, preds["catboost"]["gg"][idx], "b:", linewidth=1.4, label="CatBoost")
+        ax_g.semilogx(gamma, preds["extratrees"]["gg"][idx], "m-.", linewidth=1.4, label="ExtraTrees")
+        ax_g.semilogx(gamma, preds["pinn"]["gg"][idx], color="#d95f02", linestyle="-.", linewidth=1.8, label="MONO-PINN (PyTorch)", zorder=4)
         ax_g.semilogx(gamma, preds["ensemble"]["gg"][idx], "forestgreen", linewidth=2.2, label="Physics Ensemble", zorder=5)
         ax_g.fill_between(
             gamma,
@@ -367,13 +391,14 @@ def export_plots(
         ax_g.set_ylim(-0.02, 1.08)
         ax_g.grid(True, which="both", linestyle=":", alpha=0.6)
         if col_idx == 0:
-            ax_g.legend(loc="lower left", fontsize=8.5)
+            ax_g.legend(loc="lower left", fontsize=8.0)
 
         # Damping curve D [%]
         ax_d.semilogx(gamma, true_d, "ko", markersize=6, label="Ground Truth", zorder=6)
         ax_d.semilogx(gamma, preds["baseline"]["d"][idx], "k--", alpha=0.7, label="Physics Baseline")
-        ax_d.semilogx(gamma, preds["catboost"]["d"][idx], "b:", linewidth=1.5, label="CatBoost")
-        ax_d.semilogx(gamma, preds["extratrees"]["d"][idx], "m-.", linewidth=1.5, label="ExtraTrees")
+        ax_d.semilogx(gamma, preds["catboost"]["d"][idx], "b:", linewidth=1.4, label="CatBoost")
+        ax_d.semilogx(gamma, preds["extratrees"]["d"][idx], "m-.", linewidth=1.4, label="ExtraTrees")
+        ax_d.semilogx(gamma, preds["pinn"]["d"][idx], color="#d95f02", linestyle="-.", linewidth=1.8, label="MONO-PINN (PyTorch)", zorder=4)
         ax_d.semilogx(gamma, preds["ensemble"]["d"][idx], "forestgreen", linewidth=2.2, label="Physics Ensemble", zorder=5)
         ax_d.fill_between(
             gamma,

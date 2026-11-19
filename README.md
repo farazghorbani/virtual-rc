@@ -23,9 +23,11 @@ $$G_{\max} = \rho V_s^2$$
    Strictly enforces degradation and dissipation physics across all cyclic strain amplitudes:
    $$\frac{\partial(G/G_{\max})}{\partial\gamma} \le 0 \quad (\text{Degradation of stiffness with cyclic strain})$$
    $$\frac{\partial D}{\partial\gamma} \ge 0 \quad (\text{Increase in hysteretic energy dissipation})$$
-4. **Physics-Constrained Monotonic Ensemble + Split/CV Conformal 95% Uncertainty**:
+4. **Monotonic Physics-Informed Neural Network (MONO-PINN)**:
+   A deep parametric PyTorch architecture that predicts constitutive soil parameters ($\gamma_r, a, D_{\min}, b$) via `Softplus` activations and routes them through analytical constitutive layers to guarantee $C^\infty$-smooth, strictly monotonic dynamic curves by construction.
+5. **Physics-Constrained Monotonic Ensemble + Split/CV Conformal 95% Uncertainty**:
    Blends **CatBoost**, **LightGBM**, and **ExtraTrees** under strict monotonic curve projections with mathematically guaranteed 95% coverage conformal prediction bands.
-5. **Field $V_s$ / Bender-Element Anchoring**:
+6. **Field $V_s$ / Bender-Element Anchoring**:
    Reconstructs dynamic shear modulus curves:
    $$G_{\text{anchored}}(\gamma) = \widehat{(G/G_{\max})}(\gamma) \times G_{\max}$$
    achieving $R^2 = 0.9932$ across unseen specimens!
@@ -44,7 +46,24 @@ $$D_{\min} = (\phi_6 + \phi_7 \cdot \mathrm{PI} \cdot \mathrm{OCR}^{\phi_8}) \cd
 Damping curve:
 $$D_{\text{Dar}}(\gamma) = D_{\min} + b \cdot D_{\text{Masing}}(\gamma) \cdot \left(\frac{G}{G_{\max}}\right)^{0.1}$$
 
-### 2. Normalized Residual Reconstruction
+### 2. Parametric MONO-PINN Architecture (PyTorch)
+The `MONO-PINN` maps specimen state features ($\rho, e_0, \mathrm{PI}, \mathrm{LL}, w_n, \mathrm{OCR}, \sigma'_0, F(e), \mathrm{LI}$) through a deep multilayer perceptron to strictly positive constitutive curve parameters via `Softplus` transformations:
+$$\gamma_r = \text{Softplus}(z_{\gamma r}) \cdot 0.08 + 10^{-4} > 0$$
+$$a = \text{Softplus}(z_a) \cdot 0.8 + 0.3 > 0$$
+$$D_{\min} = \text{Softplus}(z_{D\min}) \cdot 2.0 + 0.1 > 0$$
+$$b = \text{Softplus}(z_b) \cdot 15.0 + 1.0 > 0$$
+
+These parameters pass into analytical, differentiable constitutive equations for any strain $\gamma$:
+$$\frac{G}{G_{\max}}(\gamma) = \frac{1}{1 + \left(\frac{\gamma}{\gamma_r}\right)^a}, \qquad D(\gamma) = D_{\min} + b \left(1 - \frac{G}{G_{\max}}(\gamma)\right)$$
+
+**Architectural Monotonicity Guarantees:**
+$$\frac{\partial(G/G_{\max})}{\partial\gamma} = -\frac{a \left(\frac{\gamma}{\gamma_r}\right)^{a-1} \frac{1}{\gamma_r}}{\left(1 + \left(\frac{\gamma}{\gamma_r}\right)^a\right)^2} < 0 \quad \forall \gamma > 0$$
+$$\frac{\partial D}{\partial\gamma} = -b \frac{\partial(G/G_{\max})}{\partial\gamma} > 0 \quad \forall \gamma > 0$$
+Trained end-to-end via a composite **Physics-Informed Loss**:
+$$\mathcal{L} = \mathcal{L}_{\text{Huber}}(G/G_{\max}) + \lambda_D \mathcal{L}_{\text{Huber}}(D) + \lambda_{\text{phys}} \mathcal{L}_{\text{prior}}$$
+with AdamW, Cosine Annealing learning rate schedule, and early stopping.
+
+### 3. Normalized Residual Reconstruction
 $$\widehat{\left(\frac{G}{G_{\max}}\right)} = \text{clip}\left(\left(\frac{G}{G_{\max}}\right)_{\text{Dar}} + \Delta\widehat{\left(\frac{G}{G_{\max}}\right)}, \; 0.01, \; 1.0\right)$$
 $$\hat{D} = \max\left(D_{\text{Dar}} + \Delta\hat{D}, \; 0.0\right)$$
 $$\hat{G}_{\text{anchored}}(\gamma) = \widehat{\left(\frac{G}{G_{\max}}\right)}(\gamma) \times G_{\max}$$
@@ -120,12 +139,14 @@ Evaluated on **164 unique specimens** across **2,863 measurement points** under 
 | **LightGBM (Monotonic)** | 0.9721 | 0.0229 | 0.8686 | 0.8878 | 0.9924 | 2.2316 | **Strictly Yes** | - |
 | **ExtraTrees (Isotonic)** | 0.9731 | 0.0216 | 0.8751 | 0.8631 | 0.9933 | 2.0229 | **Strictly Yes** | - |
 | **Gaussian Process Regressor (GPR)** | 0.9633 | 0.0259 | 0.8364 | 1.0109 | 0.9919 | 2.4195 | High | 95% CI |
+| **MONO-PINN (PyTorch)** | 0.9385 | 0.0359 | 0.8122 | 1.0675 | 0.9768 | 3.7759 | **$C^\infty$ Smooth & Strict** | - |
 | **Physics-Constrained Ensemble** | **0.9740** | **0.0213** | **0.8791** | **0.8477** | **0.9932** | **2.0297** | **Strictly Yes** | **95.04%** |
 
 ### Key Improvements:
 - **Normalized Modulus Reduction ($G/G_{\max}$)**: Error cut in half from $\text{MAE} = 0.0419$ to **$\text{MAE} = 0.0213$** ($R^2$ increases to **0.9740**).
 - **Material Damping ($D$)**: Error reduced by **40%** from $\text{MAE} = 1.41\%$ to **$0.85\%$** ($R^2$ increases from 0.7657 to **0.8791**).
 - **Anchored Modulus ($G_{\text{anchored}}$)**: Reconstructed modulus error dropped from $4.03\text{ MPa}$ to **$2.03\text{ MPa}$** ($R^2 = \mathbf{0.9932}$).
+- **Smooth Parametric Dynamics (MONO-PINN)**: Learns analytical continuous constitutive parameters ($\gamma_r, a, D_{\min}, b$) that strictly satisfy physical asymptotic limits and guarantee monotonic degradation across any arbitrary strain without post-hoc sorting or projection.
 
 ---
 
@@ -141,19 +162,20 @@ virtual-rc/
 ├── results/                           # Generated evaluation artifacts
 │   ├── metrics_summary.csv
 │   ├── metrics_summary.md
-│   ├── parity_plot_G_Gmax.png         # 4-panel parity for G/Gmax
-│   ├── parity_plot_D.png              # 4-panel parity for Damping
-│   ├── parity_plot_G_anchored.png     # 4-panel parity for Anchored G
-│   └── sample_curves_comparison.png   # Curves with Conformal 95% CI bands
+│   ├── parity_plot_G_Gmax.png         # 5-panel parity for G/Gmax
+│   ├── parity_plot_D.png              # 5-panel parity for Damping
+│   ├── parity_plot_G_anchored.png     # 5-panel parity for Anchored G
+│   └── sample_curves_comparison.png   # Degradation curves + MONO-PINN & Conformal 95% CI
 ├── src/
 │   ├── __init__.py
 │   ├── data_loader.py                 # Archive parsing, Gmax & G/Gmax extraction
 │   ├── physics_baseline.py            # Hardin-Drnevich & Darendeli models
+│   ├── pinn_rc.py                     # Monotonic Physics-Informed Neural Network (PyTorch)
 │   ├── surrogate_rc.py                # Normalized Monotonic ML & Conformal Predictor
 │   └── evaluate.py                    # Solution 1 evaluation & publication plotting
 ├── tests/
 │   ├── __init__.py
-│   └── test_virtual_rc.py             # 16 unit tests
+│   └── test_virtual_rc.py             # 18 automated unit tests
 ├── .gitignore
 ├── pytest.ini
 ├── requirements.txt

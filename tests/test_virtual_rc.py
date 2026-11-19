@@ -20,6 +20,7 @@ from src.surrogate_rc import (
     ConformalPredictor,
     enforce_monotonicity
 )
+from src.pinn_rc import MonoPINN, MonoPINNSurrogate
 
 
 @pytest.fixture(scope="session")
@@ -263,3 +264,57 @@ class TestSharifLabTemplate:
         assert (sharif_dataset["Gmax_MPa"] > 0).all()
         assert (sharif_dataset["G_Gmax"] > 0).all()
         assert (sharif_dataset["G_Gmax"] <= 1.0001).all()
+
+
+class TestMonoPINN:
+    """Tests verifying the Monotonic Physics-Informed Neural Network (MONO-PINN)."""
+
+    def test_mono_pinn_architecture(self):
+        import torch
+        model = MonoPINN(in_features=11, hidden_dim=32, num_layers=2)
+        state_features = torch.randn(5, 11)
+        strains = torch.tensor([1e-4, 1e-3, 1e-2, 1e-1, 1.0])
+
+        # Test single specimen across 5 strains
+        single_state = state_features[0:1].expand(5, -1)
+        gg, d, params = model(single_state, strains)
+
+        # Check parameter positivity
+        assert (params["gamma_r"] > 0).all()
+        assert (params["a"] > 0).all()
+        assert (params["D_min"] > 0).all()
+        assert (params["b"] > 0).all()
+
+        # Check bounds: 0 < G/Gmax <= 1.0, D > 0
+        assert (gg > 0).all()
+        assert (gg <= 1.0001).all()
+        assert (d > 0).all()
+
+        # Check strict monotonicity along strain sequence
+        np_gg = gg.detach().cpu().numpy()
+        np_d = d.detach().cpu().numpy()
+        assert np.all(np.diff(np_gg) < 0), "G/Gmax must be strictly decreasing with strain"
+        assert np.all(np.diff(np_d) > 0), "Damping ratio must be strictly increasing with strain"
+
+    def test_mono_pinn_surrogate_fit_predict(self):
+        surrogate = MonoPINNSurrogate(hidden_dim=32, num_layers=2, epochs=20, batch_size=32)
+        n = 60
+        X = np.ones((n, 17)) * 0.5
+        X[:, 1] = 0.8   # Void ratio
+        X[:, 2] = 30.0  # PI
+        X[:, 5] = 1.0   # OCR
+        X[:, 6] = 0.0   # log confining = 0 (100 kPa)
+        strains = np.geomspace(1e-4, 1.0, n)
+        y_gg = 1.0 / (1.0 + (strains / 0.04) ** 0.9)
+        y_d = 1.5 + 16.0 * (1.0 - y_gg)
+
+        surrogate.fit(X, y_gg, y_d, strains)
+        pred_gg, pred_d = surrogate.predict(X, strains)
+
+        assert len(pred_gg) == n
+        assert len(pred_d) == n
+        assert (pred_gg > 0).all() and (pred_gg <= 1.0).all()
+        assert (pred_d > 0).all()
+        assert np.all(np.diff(pred_gg) <= 0), "Predicted G/Gmax must be monotonic"
+        assert np.all(np.diff(pred_d) >= 0), "Predicted Damping must be monotonic"
+
