@@ -3,7 +3,9 @@ Analytical Physics Baselines for Soil Dynamic Properties.
 
 Includes:
 1. Hardin-Drnevich (1972) hyperbolic backbone and damping formulations.
-2. Darendeli (2001) calibrated empirical model for cohesive soils (G/Gmax and Damping).
+2. Simplified Baseline (approximate damping power law D = D_min + 18 * (1 - G/Gmax)^1.1).
+3. Exact Darendeli (2001) empirical model (Equations 2.12–2.19 of the Strata manual, Kottke & Rathje 2008)
+   incorporating closed-form Masing damping with curvature polynomial correction.
 """
 
 from typing import Union, Tuple, Optional
@@ -122,15 +124,15 @@ class HardinDrnevichModel:
         return self
 
 
-class DarendeliModel:
+class SimplifiedBaselineModel:
     """
-    Darendeli (2001) empirical standard model for cohesive and cohesionless soils.
+    Simplified Baseline analytical model for soil dynamic response.
     
-    Equations:
+    Preserves the approximate damping power-law formulation:
     - gamma_r = (phi1 + phi2 * PI * OCR^phi3) * (sigma0 / pa)^phi4
     - G / Gmax = 1 / (1 + (gamma / gamma_r)^a)
     - D_min = (phi6 + phi7 * PI * OCR^phi8) * (sigma0 / pa)^phi9 * (1 + phi10 * ln(N))
-    - D = D_min + b * D_masing * (G / Gmax)^0.1
+    - D = D_min + 18.0 * (1 - G / Gmax)^1.1
     """
 
     def __init__(
@@ -168,15 +170,22 @@ class DarendeliModel:
     def predict_gamma_r(
         self,
         PI_pct: Union[float, np.ndarray],
-        confining_pressure_kPa: Union[float, np.ndarray],
-        OCR: Union[float, np.ndarray] = 1.0
+        confining_pressure_kPa: Optional[Union[float, np.ndarray]] = None,
+        OCR: Union[float, np.ndarray] = 1.0,
+        sigma0_over_pa: Optional[Union[float, np.ndarray]] = None
     ) -> Union[float, np.ndarray]:
-        """Compute Darendeli reference shear strain gamma_r (%)."""
+        """Compute reference shear strain gamma_r (%)."""
         pi = np.asarray(PI_pct, dtype=float)
-        s0 = np.asarray(confining_pressure_kPa, dtype=float)
         ocr = np.asarray(OCR, dtype=float)
 
-        stress_term = np.maximum(s0 / self.pa, 1e-4) ** self.phi4
+        if sigma0_over_pa is not None:
+            stress_ratio = np.asarray(sigma0_over_pa, dtype=float)
+        elif confining_pressure_kPa is not None:
+            stress_ratio = np.asarray(confining_pressure_kPa, dtype=float) / self.pa
+        else:
+            stress_ratio = np.ones_like(pi)
+
+        stress_term = np.maximum(stress_ratio, 1e-4) ** self.phi4
         gamma_r = (self.phi1 + self.phi2 * pi * (ocr ** self.phi3)) * stress_term
         return np.maximum(gamma_r, 1e-4)
 
@@ -197,15 +206,13 @@ class DarendeliModel:
         self,
         shear_strain_pct: Union[float, np.ndarray],
         PI_pct: Union[float, np.ndarray],
-        confining_pressure_kPa: Union[float, np.ndarray],
-        OCR: Union[float, np.ndarray] = 1.0
+        confining_pressure_kPa: Optional[Union[float, np.ndarray]] = None,
+        OCR: Union[float, np.ndarray] = 1.0,
+        sigma0_over_pa: Optional[Union[float, np.ndarray]] = None
     ) -> Union[float, np.ndarray]:
-        """
-        Predict G / Gmax according to Darendeli (2001).
-        Enforces physical monotonicity: d(G/Gmax)/d(gamma) < 0.
-        """
+        """Predict G / Gmax according to modified hyperbolic backbone."""
         gamma = np.asarray(shear_strain_pct, dtype=float)
-        gamma_r = self.predict_gamma_r(PI_pct, confining_pressure_kPa, OCR)
+        gamma_r = self.predict_gamma_r(PI_pct, confining_pressure_kPa, OCR, sigma0_over_pa=sigma0_over_pa)
         strain_ratio = gamma / gamma_r
         reduction = 1.0 / (1.0 + (strain_ratio ** self.a_curvature))
         return np.clip(reduction, 0.0, 1.0)
@@ -213,15 +220,22 @@ class DarendeliModel:
     def predict_dmin(
         self,
         PI_pct: Union[float, np.ndarray],
-        confining_pressure_kPa: Union[float, np.ndarray],
-        OCR: Union[float, np.ndarray] = 1.0
+        confining_pressure_kPa: Optional[Union[float, np.ndarray]] = None,
+        OCR: Union[float, np.ndarray] = 1.0,
+        sigma0_over_pa: Optional[Union[float, np.ndarray]] = None
     ) -> Union[float, np.ndarray]:
         """Predict small-strain minimum damping ratio Dmin (%)."""
         pi = np.asarray(PI_pct, dtype=float)
-        s0 = np.asarray(confining_pressure_kPa, dtype=float)
         ocr = np.asarray(OCR, dtype=float)
 
-        stress_term = np.maximum(s0 / self.pa, 1e-4) ** self.phi9
+        if sigma0_over_pa is not None:
+            stress_ratio = np.asarray(sigma0_over_pa, dtype=float)
+        elif confining_pressure_kPa is not None:
+            stress_ratio = np.asarray(confining_pressure_kPa, dtype=float) / self.pa
+        else:
+            stress_ratio = np.ones_like(pi)
+
+        stress_term = np.maximum(stress_ratio, 1e-4) ** self.phi9
         cycle_factor = 1.0 + self.phi10 * np.log(self.cycles_N)
         dmin = (self.phi6 + self.phi7 * pi * (ocr ** self.phi8)) * stress_term * cycle_factor
         return np.maximum(dmin, 0.2)
@@ -230,15 +244,13 @@ class DarendeliModel:
         self,
         shear_strain_pct: Union[float, np.ndarray],
         PI_pct: Union[float, np.ndarray],
-        confining_pressure_kPa: Union[float, np.ndarray],
-        OCR: Union[float, np.ndarray] = 1.0
+        confining_pressure_kPa: Optional[Union[float, np.ndarray]] = None,
+        OCR: Union[float, np.ndarray] = 1.0,
+        sigma0_over_pa: Optional[Union[float, np.ndarray]] = None
     ) -> Union[float, np.ndarray]:
-        """
-        Predict Damping Ratio D (%) according to Darendeli (2001).
-        Enforces physical monotonicity: dD/d(gamma) > 0.
-        """
-        dmin = self.predict_dmin(PI_pct, confining_pressure_kPa, OCR)
-        g_ratio = self.predict_modulus_reduction(shear_strain_pct, PI_pct, confining_pressure_kPa, OCR)
+        """Predict approximate damping ratio D (%) using power law."""
+        dmin = self.predict_dmin(PI_pct, confining_pressure_kPa, OCR, sigma0_over_pa=sigma0_over_pa)
+        g_ratio = self.predict_modulus_reduction(shear_strain_pct, PI_pct, confining_pressure_kPa, OCR, sigma0_over_pa=sigma0_over_pa)
         damping = dmin + self.d_scale * ((1.0 - g_ratio) ** 1.1)
         return np.maximum(damping, 0.0)
 
@@ -250,11 +262,358 @@ class DarendeliModel:
         shear_strain_pct: Union[float, np.ndarray],
         OCR: Union[float, np.ndarray] = 1.0
     ) -> Tuple[np.ndarray, np.ndarray]:
+        """Predict absolute shear modulus G (MPa) and damping ratio D (%)."""
+        gmax = self.predict_gmax(void_ratio, confining_pressure_kPa)
+        g_ratio = self.predict_modulus_reduction(shear_strain_pct, PI_pct, confining_pressure_kPa, OCR)
+        g = gmax * g_ratio
+        d = self.predict_damping(shear_strain_pct, PI_pct, confining_pressure_kPa, OCR)
+        return g, d
+
+
+# Alias for Simplified Baseline
+SimplifiedBaseline = SimplifiedBaselineModel
+
+
+class DarendeliModel:
+    """
+    Exact Darendeli (2001) empirical model for cohesive and cohesionless soils,
+    following Equations 2.12–2.19 of the Strata manual (Kottke & Rathje, 2008).
+    
+    Equations:
+    - gamma_r = (phi1 + phi2 * PI * OCR^phi3) * (sigma0 / pa)^phi4                    (Eq. 2.13)
+    - G / Gmax = 1 / (1 + (gamma / gamma_r)^a)                                       (Eq. 2.12)
+    - D_min = (phi6 + phi7 * PI * OCR^phi8) * (sigma0 / pa)^phi9 * (1 + phi10 * ln(f)) (Eq. 2.14)
+    - D_masing,a=1 = (100 / pi) * [ 4 * ((gamma - gamma_r * ln(1 + gamma/gamma_r)) /
+                     (gamma^2 / (gamma + gamma_r))) - 2 ]                            (Eq. 2.17)
+    - c1 = -1.1143 * a^2 + 1.8618 * a + 0.2523                                       (Eq. 2.18)
+    - c2 = 0.0805 * a^2 - 0.0710 * a - 0.0095                                        (Eq. 2.18)
+    - c3 = -0.0005 * a^2 + 0.0002 * a + 0.0003                                       (Eq. 2.18)
+    - D_masing = c1 * D_masing,a=1 + c2 * D_masing,a=1^2 + c3 * D_masing,a=1^3       (Eq. 2.19)
+    - b = phi11 + phi12 * ln(N)                                                      (Eq. 2.16)
+    - D = b * (G / Gmax)^0.1 * D_masing + D_min                                      (Eq. 2.15)
+    
+    Default parameters for laboratory resonant column / torsional shear:
+    - excitation frequency f = 1.0 Hz (loading frequency, distinct from sampling rate)
+    - number of loading cycles N = 10
+    """
+
+    def __init__(
+        self,
+        A_gmax: float = 19.63,
+        pa: float = 100.0,
+        phi1: float = 0.0352,
+        phi2: float = 0.0010,
+        phi3: float = 0.3246,
+        phi4: float = 0.3483,
+        a_curvature: float = 0.9190,
+        phi6: float = 0.8005,
+        phi7: float = 0.0129,
+        phi8: float = -0.1069,
+        phi9: float = -0.2889,
+        phi10: float = 0.2919,
+        phi11: float = 0.6329,
+        phi12: float = -0.0057,
+        frequency_hz: float = 1.0,
+        cycles_N: float = 10.0
+    ):
+        self.A_gmax = A_gmax
+        self.pa = pa
+        self.phi1 = phi1
+        self.phi2 = phi2
+        self.phi3 = phi3
+        self.phi4 = phi4
+        self.a_curvature = a_curvature
+        self.phi6 = phi6
+        self.phi7 = phi7
+        self.phi8 = phi8
+        self.phi9 = phi9
+        self.phi10 = phi10
+        self.phi11 = phi11
+        self.phi12 = phi12
+        self.frequency_hz = frequency_hz
+        self.cycles_N = cycles_N
+
+    def predict_gamma_r(
+        self,
+        PI_pct: Union[float, np.ndarray],
+        confining_pressure_kPa: Optional[Union[float, np.ndarray]] = None,
+        OCR: Union[float, np.ndarray] = 1.0,
+        sigma0_over_pa: Optional[Union[float, np.ndarray]] = None
+    ) -> Union[float, np.ndarray]:
+        """
+        Compute Darendeli reference shear strain gamma_r (%) (Eq. 2.13).
+        gamma_r = (phi1 + phi2 * PI * OCR^phi3) * (sigma0 / pa)^phi4
+        """
+        pi = np.asarray(PI_pct, dtype=float)
+        ocr = np.asarray(OCR, dtype=float)
+
+        if sigma0_over_pa is not None:
+            stress_ratio = np.asarray(sigma0_over_pa, dtype=float)
+        elif confining_pressure_kPa is not None:
+            stress_ratio = np.asarray(confining_pressure_kPa, dtype=float) / self.pa
+        else:
+            stress_ratio = np.ones_like(pi)
+
+        stress_term = np.maximum(stress_ratio, 1e-4) ** self.phi4
+        gamma_r = (self.phi1 + self.phi2 * pi * (ocr ** self.phi3)) * stress_term
+        return np.maximum(gamma_r, 1e-4)
+
+    def predict_gmax(
+        self,
+        void_ratio: Union[float, np.ndarray],
+        confining_pressure_kPa: Union[float, np.ndarray]
+    ) -> Union[float, np.ndarray]:
+        """Predict Gmax (in MPa) using Hardin formulation."""
+        e = np.asarray(void_ratio, dtype=float)
+        s0 = np.asarray(confining_pressure_kPa, dtype=float)
+        fe = (2.973 - e) ** 2 / (1.0 + e)
+        stress_ratio = np.maximum(s0 / self.pa, 1e-4) ** 0.5
+        gmax = self.A_gmax * fe * stress_ratio
+        return np.maximum(gmax, 1e-2)
+
+    def predict_modulus_reduction(
+        self,
+        shear_strain_pct: Union[float, np.ndarray],
+        PI_pct: Union[float, np.ndarray],
+        confining_pressure_kPa: Optional[Union[float, np.ndarray]] = None,
+        OCR: Union[float, np.ndarray] = 1.0,
+        sigma0_over_pa: Optional[Union[float, np.ndarray]] = None
+    ) -> Union[float, np.ndarray]:
+        """
+        Predict G / Gmax according to Darendeli (2001) / Strata Eq. 2.12:
+        G / Gmax = 1 / (1 + (gamma / gamma_r)^a)
+        Enforces physical monotonicity: d(G/Gmax)/d(gamma) < 0.
+        At gamma = gamma_r, G / Gmax = 0.5.
+        """
+        gamma = np.asarray(shear_strain_pct, dtype=float)
+        gamma_r = self.predict_gamma_r(PI_pct, confining_pressure_kPa, OCR, sigma0_over_pa=sigma0_over_pa)
+        strain_ratio = np.maximum(gamma, 0.0) / gamma_r
+        reduction = 1.0 / (1.0 + (strain_ratio ** self.a_curvature))
+        return np.clip(reduction, 0.0, 1.0)
+
+    def predict_dmin(
+        self,
+        PI_pct: Union[float, np.ndarray],
+        confining_pressure_kPa: Optional[Union[float, np.ndarray]] = None,
+        OCR: Union[float, np.ndarray] = 1.0,
+        frequency_hz: Optional[Union[float, np.ndarray]] = None,
+        sigma0_over_pa: Optional[Union[float, np.ndarray]] = None
+    ) -> Union[float, np.ndarray]:
+        """
+        Predict small-strain minimum damping ratio Dmin (%) (Strata Eq. 2.14).
+        Dmin = (phi6 + phi7 * PI * OCR^phi8) * (sigma0 / pa)^phi9 * (1 + phi10 * ln(f))
+        
+        Args:
+            PI_pct: Plasticity Index [%]
+            confining_pressure_kPa: Effective confining stress [kPa]
+            OCR: Overconsolidation ratio [-]
+            frequency_hz: Excitation/loading frequency f [Hz] (defaults to self.frequency_hz = 1.0)
+            sigma0_over_pa: Direct normalized stress ratio (sigma0 / pa) [-]
+        """
+        pi = np.asarray(PI_pct, dtype=float)
+        ocr = np.asarray(OCR, dtype=float)
+        f = self.frequency_hz if frequency_hz is None else frequency_hz
+        f_arr = np.asarray(f, dtype=float)
+
+        if sigma0_over_pa is not None:
+            stress_ratio = np.asarray(sigma0_over_pa, dtype=float)
+        elif confining_pressure_kPa is not None:
+            stress_ratio = np.asarray(confining_pressure_kPa, dtype=float) / self.pa
+        else:
+            stress_ratio = np.ones_like(pi)
+
+        stress_term = np.maximum(stress_ratio, 1e-4) ** self.phi9
+        freq_term = 1.0 + self.phi10 * np.log(np.maximum(f_arr, 1e-4))
+        pi_ocr_term = self.phi6 + self.phi7 * pi * (ocr ** self.phi8)
+        dmin = pi_ocr_term * stress_term * freq_term
+        return np.maximum(dmin, 0.0)
+
+    def predict_masing_damping_a1(
+        self,
+        shear_strain_pct: Union[float, np.ndarray],
+        gamma_r: Union[float, np.ndarray]
+    ) -> Union[float, np.ndarray]:
+        """
+        Compute base closed-form Masing damping for a=1 hyperbola in percent (Strata Eq. 2.17).
+        D_masing,a=1 = (100 / pi) * [ 4 * ((gamma - gamma_r * ln(1 + gamma/gamma_r)) /
+                                     (gamma^2 / (gamma + gamma_r))) - 2 ]
+        Uses a stable Taylor series expansion for x = gamma/gamma_r < 1e-3 to prevent
+        floating point cancellation near zero strain.
+        """
+        gamma = np.asarray(shear_strain_pct, dtype=float)
+        gr = np.asarray(gamma_r, dtype=float)
+        x = np.maximum(gamma / np.maximum(gr, 1e-6), 0.0)
+
+        # Stable Taylor series expansion for x < 1e-3:
+        # [4*(1+x)*(x - ln(1+x))/x^2 - 2] = 2/3*x - 1/3*x^2 + 1/5*x^3 - 1/7*x^4 + 1/9*x^5
+        small_mask = x < 1e-3
+        d_m1 = np.zeros_like(x)
+
+        if np.any(small_mask):
+            xs = x[small_mask]
+            d_m1[small_mask] = (100.0 / np.pi) * (
+                (2.0 / 3.0) * xs - (1.0 / 3.0) * (xs ** 2) + 0.2 * (xs ** 3) - (1.0 / 7.0) * (xs ** 4)
+            )
+
+        if np.any(~small_mask):
+            xl = x[~small_mask]
+            term = 4.0 * (1.0 + xl) * (xl - np.log(1.0 + xl)) / (xl ** 2) - 2.0
+            d_m1[~small_mask] = (100.0 / np.pi) * term
+
+        return np.maximum(d_m1, 0.0)
+
+    def predict_masing_damping(
+        self,
+        shear_strain_pct: Union[float, np.ndarray],
+        gamma_r: Union[float, np.ndarray]
+    ) -> Union[float, np.ndarray]:
+        """
+        Compute Masing damping D_masing(gamma) in percent adjusted for curvature a
+        (Strata Eq. 2.18, 2.19).
+        c1 = -1.1143 * a^2 + 1.8618 * a + 0.2523
+        c2 = 0.0805 * a^2 - 0.0710 * a - 0.0095
+        c3 = -0.0005 * a^2 + 0.0002 * a + 0.0003
+        D_masing = c1 * D_m1 + c2 * D_m1^2 + c3 * D_m1^3
+        """
+        d_m1 = self.predict_masing_damping_a1(shear_strain_pct, gamma_r)
+        a = self.a_curvature
+        c1 = -1.1143 * (a ** 2) + 1.8618 * a + 0.2523
+        c2 = 0.0805 * (a ** 2) - 0.0710 * a - 0.0095
+        c3 = -0.0005 * (a ** 2) + 0.0002 * a + 0.0003
+
+        d_masing = c1 * d_m1 + c2 * (d_m1 ** 2) + c3 * (d_m1 ** 3)
+        return np.maximum(d_masing, 0.0)
+
+    def predict_scaling_factor_b(
+        self,
+        cycles_N: Optional[Union[float, np.ndarray]] = None
+    ) -> Union[float, np.ndarray]:
+        """Compute damping scaling factor b = phi11 + phi12 * ln(N) (Strata Eq. 2.16)."""
+        n = self.cycles_N if cycles_N is None else cycles_N
+        n_arr = np.asarray(n, dtype=float)
+        b = self.phi11 + self.phi12 * np.log(np.maximum(n_arr, 1.0))
+        return b
+
+    def predict_damping(
+        self,
+        shear_strain_pct: Union[float, np.ndarray],
+        PI_pct: Union[float, np.ndarray],
+        confining_pressure_kPa: Optional[Union[float, np.ndarray]] = None,
+        OCR: Union[float, np.ndarray] = 1.0,
+        frequency_hz: Optional[Union[float, np.ndarray]] = None,
+        cycles_N: Optional[Union[float, np.ndarray]] = None,
+        sigma0_over_pa: Optional[Union[float, np.ndarray]] = None
+    ) -> Union[float, np.ndarray]:
+        """
+        Predict total material damping ratio D (%) according to exact Darendeli (2001) / Strata Eq. 2.15:
+        D(gamma) = b * (G / Gmax)^0.1 * D_masing(gamma) + D_min
+        Enforces physical monotonicity: dD/d(gamma) > 0.
+        As gamma -> 0, D(gamma) -> D_min smoothly without NaN or Inf.
+        """
+        gamma = np.asarray(shear_strain_pct, dtype=float)
+        dmin = self.predict_dmin(
+            PI_pct=PI_pct,
+            confining_pressure_kPa=confining_pressure_kPa,
+            OCR=OCR,
+            frequency_hz=frequency_hz,
+            sigma0_over_pa=sigma0_over_pa
+        )
+        gamma_r = self.predict_gamma_r(
+            PI_pct=PI_pct,
+            confining_pressure_kPa=confining_pressure_kPa,
+            OCR=OCR,
+            sigma0_over_pa=sigma0_over_pa
+        )
+        g_ratio = self.predict_modulus_reduction(
+            shear_strain_pct=gamma,
+            PI_pct=PI_pct,
+            confining_pressure_kPa=confining_pressure_kPa,
+            OCR=OCR,
+            sigma0_over_pa=sigma0_over_pa
+        )
+        d_masing = self.predict_masing_damping(gamma, gamma_r)
+        b = self.predict_scaling_factor_b(cycles_N)
+
+        damping = b * (np.maximum(g_ratio, 1e-6) ** 0.1) * d_masing + dmin
+        return np.maximum(damping, 0.0)
+
+    def predict(
+        self,
+        void_ratio: Union[float, np.ndarray],
+        PI_pct: Union[float, np.ndarray],
+        confining_pressure_kPa: Union[float, np.ndarray],
+        shear_strain_pct: Union[float, np.ndarray],
+        OCR: Union[float, np.ndarray] = 1.0,
+        frequency_hz: Optional[Union[float, np.ndarray]] = None,
+        cycles_N: Optional[Union[float, np.ndarray]] = None
+    ) -> Tuple[np.ndarray, np.ndarray]:
         """
         Predict absolute shear modulus G (MPa) and damping ratio D (%).
         """
         gmax = self.predict_gmax(void_ratio, confining_pressure_kPa)
         g_ratio = self.predict_modulus_reduction(shear_strain_pct, PI_pct, confining_pressure_kPa, OCR)
         g = gmax * g_ratio
-        d = self.predict_damping(shear_strain_pct, PI_pct, confining_pressure_kPa, OCR)
+        d = self.predict_damping(
+            shear_strain_pct, PI_pct, confining_pressure_kPa, OCR,
+            frequency_hz=frequency_hz, cycles_N=cycles_N
+        )
         return g, d
+
+
+def compute_masing_damping_numerical(
+    shear_strain_pct: float,
+    gamma_r: float,
+    a_curvature: float = 0.9190
+) -> float:
+    """
+    Numerically integrate Masing hysteresis loop to compute damping ratio (%) directly from first principles.
+    Backbone curve: tau(gamma) = gamma / (1 + (gamma / gamma_r)^a)
+    Loop area: Delta_W = 8 * int_0^gamma_c tau(u) du - 4 * tau_c * gamma_c
+    Max stored energy: W = 0.5 * tau_c * gamma_c
+    D_masing = (100 / pi) * (4 * int_0^gamma_c tau(u) du / (tau_c * gamma_c) - 2)
+    """
+    import scipy.integrate as integrate
+
+    def backbone(g):
+        return g / (1.0 + (g / gamma_r) ** a_curvature)
+
+    gamma_c = float(shear_strain_pct)
+    if gamma_c <= 1e-12:
+        return 0.0
+
+    tau_c = backbone(gamma_c)
+    if tau_c <= 1e-12:
+        return 0.0
+
+    integral, _ = integrate.quad(backbone, 0.0, gamma_c)
+    d_masing_pct = (100.0 / np.pi) * (4.0 * integral / (tau_c * gamma_c) - 2.0)
+    return float(max(d_masing_pct, 0.0))
+
+
+def compute_exact_darendeli_damping_numerical(
+    shear_strain_pct: float,
+    PI_pct: float,
+    confining_pressure_kPa: float,
+    OCR: float = 1.0,
+    frequency_hz: float = 1.0,
+    cycles_N: float = 10.0,
+    model: Optional[DarendeliModel] = None
+) -> Tuple[float, float]:
+    """
+    Cross-checks Darendeli closed-form damping against independent numerical integration of Masing's rule.
+    Returns (D_closed_form, D_numerical_integration) in percent [%].
+    """
+    if model is None:
+        model = DarendeliModel(frequency_hz=frequency_hz, cycles_N=cycles_N)
+
+    d_closed = float(model.predict_damping(
+        shear_strain_pct, PI_pct, confining_pressure_kPa, OCR, frequency_hz, cycles_N
+    ))
+    gamma_r = float(model.predict_gamma_r(PI_pct, confining_pressure_kPa, OCR))
+    dmin = float(model.predict_dmin(PI_pct, confining_pressure_kPa, OCR, frequency_hz))
+    g_ratio = float(model.predict_modulus_reduction(shear_strain_pct, PI_pct, confining_pressure_kPa, OCR))
+    b = float(model.predict_scaling_factor_b(cycles_N))
+
+    d_masing_num = compute_masing_damping_numerical(shear_strain_pct, gamma_r, model.a_curvature)
+    d_num = b * (max(g_ratio, 1e-6) ** 0.1) * d_masing_num + dmin
+    return d_closed, float(max(d_num, 0.0))

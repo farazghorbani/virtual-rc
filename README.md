@@ -37,14 +37,16 @@ $$G_{\max} = \rho V_s^2$$
 ## 🔬 Physics Formulations
 
 ### 1. Darendeli (2001) Normalized Hyperbolic Model
-Reference shear strain $\gamma_r$:
+Reference shear strain $\gamma_r$ (Eq. 2.13):
 $$\gamma_r = (\phi_1 + \phi_2 \cdot \mathrm{PI} \cdot \mathrm{OCR}^{\phi_3}) \cdot \left(\frac{\sigma'_0}{p_a}\right)^{\phi_4}$$
-Normalized modulus reduction curve:
+Normalized modulus reduction curve (Eq. 2.12):
 $$\left(\frac{G}{G_{\max}}\right)_{\text{Dar}}(\gamma) = \frac{1}{1 + \left(\frac{\gamma}{\gamma_r}\right)^a} \quad (a = 0.9190)$$
-Small-strain damping $D_{\min}$:
-$$D_{\min} = (\phi_6 + \phi_7 \cdot \mathrm{PI} \cdot \mathrm{OCR}^{\phi_8}) \cdot \left(\frac{\sigma'_0}{p_a}\right)^{\phi_9} \cdot (1 + \phi_{10} \ln(N))$$
-Damping curve:
-$$D_{\text{Dar}}(\gamma) = D_{\min} + b \cdot D_{\text{Masing}}(\gamma) \cdot \left(\frac{G}{G_{\max}}\right)^{0.1}$$
+Small-strain damping $D_{\min}$ with excitation frequency $f$ [Hz] (Eq. 2.14):
+$$D_{\min} = (\phi_6 + \phi_7 \cdot \mathrm{PI} \cdot \mathrm{OCR}^{\phi_8}) \cdot \left(\frac{\sigma'_0}{p_a}\right)^{\phi_9} \cdot (1 + \phi_{10} \ln(f))$$
+Closed-form Masing damping with curvature polynomial correction (Eq. 2.15–2.19):
+$$b = \phi_{11} + \phi_{12} \ln(N)$$
+$$D_{\text{Dar}}(\gamma) = b \cdot \left(\frac{G}{G_{\max}}(\gamma)\right)^{0.1} D_{\text{Masing}}(\gamma) + D_{\min}$$
+where $f = 1.0\text{ Hz}$ and $N = 10$ cycles default for standard resonant column testing.
 
 ### 2. Parametric MONO-PINN Architecture (PyTorch)
 The `MONO-PINN` maps specimen state features ($\rho, e_0, \mathrm{PI}, \mathrm{LL}, w_n, \mathrm{OCR}, \sigma'_0, F(e), \mathrm{LI}$) through a deep multilayer perceptron to strictly positive constitutive curve parameters via `Softplus` transformations:

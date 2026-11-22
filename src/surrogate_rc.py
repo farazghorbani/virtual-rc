@@ -31,7 +31,7 @@ from sklearn.gaussian_process.kernels import Matern, ConstantKernel as C, WhiteK
 from sklearn.isotonic import IsotonicRegression
 from sklearn.preprocessing import StandardScaler
 
-from src.physics_baseline import DarendeliModel, HardinDrnevichModel
+from src.physics_baseline import DarendeliModel, HardinDrnevichModel, SimplifiedBaselineModel, SimplifiedBaseline
 
 
 class FeatureEngineer:
@@ -40,10 +40,12 @@ class FeatureEngineer:
     def __init__(
         self,
         darendeli_model: Optional[DarendeliModel] = None,
-        hd_model: Optional[HardinDrnevichModel] = None
+        hd_model: Optional[HardinDrnevichModel] = None,
+        simplified_model: Optional[SimplifiedBaselineModel] = None
     ):
         self.darendeli_model = darendeli_model if darendeli_model is not None else DarendeliModel()
         self.hd_model = hd_model if hd_model is not None else HardinDrnevichModel()
+        self.simplified_model = simplified_model if simplified_model is not None else SimplifiedBaselineModel()
         self.pa = 100.0  # Atmospheric reference pressure in kPa
 
         self.feature_names = [
@@ -89,7 +91,11 @@ class FeatureEngineer:
         g_red_hd = self.hd_model.predict_modulus_reduction(gamma)
         d_hd = self.hd_model.predict_damping(gamma)
 
-        # 3. Dimensionless Physics Interaction Features
+        # 3. Simplified Baseline Priors
+        g_red_simp = self.simplified_model.predict_modulus_reduction(gamma, pi, s0, OCR=ocr)
+        d_simp = self.simplified_model.predict_damping(gamma, pi, s0, OCR=ocr)
+
+        # 4. Dimensionless Physics Interaction Features
         log_gamma = np.log10(np.maximum(gamma, 1e-6))
         log_confining = np.log10(np.maximum(s0 / self.pa, 1e-3))
         norm_strain = gamma / np.maximum(gamma_r, 1e-6)
@@ -123,7 +129,9 @@ class FeatureEngineer:
             "D_darendeli": d_dar,
             "gamma_r": gamma_r,
             "G_Gmax_hd": g_red_hd,
-            "D_hd": d_hd
+            "D_hd": d_hd,
+            "G_Gmax_simplified": g_red_simp,
+            "D_simplified": d_simp
         }
         return X, priors
 
@@ -186,15 +194,37 @@ class CatBoostSurrogate:
         depth: int = 6,
         l2_leaf_reg: float = 3.0,
         gamma_feature_idx: int = 7,
-        random_seed: int = 42
+        random_seed: int = 42,
+        enforce_monotone_constraints: bool = True,
+        monotone_constraints: Optional[Union[bool, dict]] = None
     ):
         self.gamma_feature_idx = gamma_feature_idx
+
+        # Determine whether monotonic residual constraints should be enforced
+        if monotone_constraints is not None:
+            if isinstance(monotone_constraints, bool):
+                self.enforce_monotone_constraints = monotone_constraints
+                mc_gg = {self.gamma_feature_idx: -1} if monotone_constraints else None
+                mc_d = {self.gamma_feature_idx: 1} if monotone_constraints else None
+            elif isinstance(monotone_constraints, dict):
+                self.enforce_monotone_constraints = True
+                mc_gg = monotone_constraints
+                mc_d = monotone_constraints
+            else:
+                self.enforce_monotone_constraints = False
+                mc_gg = None
+                mc_d = None
+        else:
+            self.enforce_monotone_constraints = enforce_monotone_constraints
+            mc_gg = {self.gamma_feature_idx: -1} if enforce_monotone_constraints else None
+            mc_d = {self.gamma_feature_idx: 1} if enforce_monotone_constraints else None
+
         self.model_gg = CatBoostRegressor(
             iterations=iterations,
             learning_rate=learning_rate,
             depth=depth,
             l2_leaf_reg=l2_leaf_reg,
-            monotone_constraints={self.gamma_feature_idx: -1},
+            monotone_constraints=mc_gg,
             verbose=0,
             random_seed=random_seed
         )
@@ -203,7 +233,7 @@ class CatBoostSurrogate:
             learning_rate=learning_rate,
             depth=depth,
             l2_leaf_reg=l2_leaf_reg,
-            monotone_constraints={self.gamma_feature_idx: 1},
+            monotone_constraints=mc_d,
             verbose=0,
             random_seed=random_seed
         )
@@ -219,7 +249,8 @@ class CatBoostSurrogate:
         val_gg_dar: np.ndarray,
         val_d_dar: np.ndarray,
         strains: Optional[np.ndarray] = None,
-        specimen_ids: Optional[np.ndarray] = None
+        specimen_ids: Optional[np.ndarray] = None,
+        apply_isotonic: bool = True
     ) -> Tuple[np.ndarray, np.ndarray]:
         pred_res_gg = self.model_gg.predict(X)
         pred_gg = np.clip(val_gg_dar + pred_res_gg, 0.01, 1.0)
@@ -227,7 +258,7 @@ class CatBoostSurrogate:
         pred_res_d = self.model_d.predict(X)
         pred_d = np.maximum(val_d_dar + pred_res_d, 0.0)
 
-        if specimen_ids is not None and strains is not None:
+        if apply_isotonic and specimen_ids is not None and strains is not None:
             pred_gg = np.array(pred_gg, copy=True)
             pred_d = np.array(pred_d, copy=True)
             for spec in np.unique(specimen_ids):

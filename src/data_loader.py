@@ -29,7 +29,8 @@ STANDARDIZED_SCHEMA = [
     "Shear_Strain_pct",
     "Shear_Modulus_MPa",
     "G_Gmax",
-    "Damping_Ratio_pct"
+    "Damping_Ratio_pct",
+    "D_is_measured"
 ]
 
 LEGACY_CORE_SCHEMA = [
@@ -142,6 +143,9 @@ def extract_and_clean_italian_clays(
         clean_soil_type(st, pi) for st, pi in zip(df["Soil_Type"], df["PI_pct"])
     ]
 
+    # Track measured vs. back-filled damping before bfill
+    df["D_is_measured"] = df["Damping_Ratio_pct"].notna()
+
     # Geotechnical small-strain damping plateau bfill
     df["Damping_Ratio_pct"] = df.groupby("Specimen_ID")["Damping_Ratio_pct"].bfill()
 
@@ -177,11 +181,15 @@ def extract_and_clean_italian_clays(
         1.0
     )
 
+    cleaned_df["D_is_measured"] = cleaned_df["D_is_measured"].astype(bool)
     cleaned_df = cleaned_df[STANDARDIZED_SCHEMA]
 
+    n_meas = int(cleaned_df["D_is_measured"].sum())
+    n_bfill = len(cleaned_df) - n_meas
     logger.info(
         f"Extracted {len(cleaned_df)} measurement points across "
-        f"{cleaned_df['Specimen_ID'].nunique()} unique RC specimens."
+        f"{cleaned_df['Specimen_ID'].nunique()} unique RC specimens "
+        f"({n_meas} measured damping points, {n_bfill} back-filled points)."
     )
 
     if save_csv:
@@ -219,6 +227,10 @@ def load_clean_data(
             )
         if "G_Gmax" not in df.columns:
             df["G_Gmax"] = np.clip(df["Shear_Modulus_MPa"] / df["Gmax_MPa"], 0.01, 1.0)
+        if "D_is_measured" not in df.columns:
+            df["D_is_measured"] = True
+        else:
+            df["D_is_measured"] = df["D_is_measured"].astype(bool)
 
         return df[STANDARDIZED_SCHEMA]
     

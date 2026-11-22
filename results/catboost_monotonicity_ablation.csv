@@ -1,0 +1,6 @@
+Model,G_Gmax_R2,G_Gmax_MAE,D_R2,D_MAE_pct,Curve_Physical_Violation_Rate_pct,G_Violation_Rate_pct,D_Violation_Rate_pct
+1. Corrected Darendeli 2001 Reference,0.9365,0.0419,0.7688,1.399,0.0,0.0,0.0
+2. CatBoost w/ Residual Constraint [Raw],0.9733,0.0215,0.8796,0.8627,88.41,59.15,76.22
+3. CatBoost w/ Residual Constraint [+ Isotonic],0.9733,0.0215,0.8796,0.8627,0.0,0.0,0.0
+4. CatBoost w/o Residual Constraint [Raw],0.9743,0.0213,0.8793,0.8624,92.68,68.29,78.66
+5. CatBoost w/o Residual Constraint [+ Isotonic],0.9743,0.0212,0.8794,0.8623,0.0,0.0,0.0
