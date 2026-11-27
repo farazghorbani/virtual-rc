@@ -6,6 +6,8 @@ Includes:
 2. Simplified Baseline (approximate damping power law D = D_min + 18 * (1 - G/Gmax)^1.1).
 3. Exact Darendeli (2001) empirical model (Equations 2.12–2.19 of the Strata manual, Kottke & Rathje 2008)
    incorporating closed-form Masing damping with curvature polynomial correction.
+4. Ishibashi & Zhang (1993) unified sand-clay modulus reduction and damping model.
+5. Zhang, Andrus & Juang (2005) geologic-age empirical models (Quaternary and Tertiary & older soils).
 """
 
 from typing import Union, Tuple, Optional
@@ -617,3 +619,256 @@ def compute_exact_darendeli_damping_numerical(
     d_masing_num = compute_masing_damping_numerical(shear_strain_pct, gamma_r, model.a_curvature)
     d_num = b * (max(g_ratio, 1e-6) ** 0.1) * d_masing_num + dmin
     return d_closed, float(max(d_num, 0.0))
+
+
+class IshibashiZhang1993Model:
+    """
+    Ishibashi & Zhang (1993) unified empirical model for dynamic shear modulus
+    reduction (G/Gmax) and material damping ratio (D) of sands and clays.
+
+    Reference:
+        Ishibashi, I., & Zhang, X. (1993). Unified dynamic shear moduli and
+        damping ratios of sand and clay. Soils and Foundations, 33(1), 182–191.
+
+    Equations (with shear strain gamma_dec = gamma_pct / 100, sigma0 in kPa):
+        G / Gmax = clip(K(gamma, PI) * sigma0^(m(gamma, PI) - m0), 0.0, 1.0)
+        K(gamma, PI) = 0.5 * {1 + tanh[0.492 * ln((0.000102 + n(PI)) / gamma_dec)]}
+        m(gamma, PI) - m0 = 0.272 * {1 - tanh[0.4 * ln(0.000556 / gamma_dec)]} * exp(-0.0145 * PI^1.3)
+        n(PI) = 0                               if PI <= 0
+              = 3.37e-6 * PI^1.404              if 0 < PI <= 15
+              = 7.0e-7  * PI^1.976              if 15 < PI <= 70
+              = 2.7e-5  * PI^1.115              if PI > 70
+        D [%] = 33.3 * 0.5 * (1 + exp(-0.0145 * PI^1.3)) * [0.586*(G/Gmax)^2 - 1.547*(G/Gmax) + 1.0]
+    """
+
+    def __init__(self, A_gmax: float = 19.63, pa: float = 100.0):
+        self.A_gmax = A_gmax
+        self.pa = pa
+
+    def plasticity_factor_n(self, PI_pct: Union[float, np.ndarray]) -> Union[float, np.ndarray]:
+        """Compute piecewise plasticity factor n(Ip)."""
+        pi = np.maximum(np.asarray(PI_pct, dtype=float), 0.0)
+        n_ip = np.where(
+            pi <= 0.0,
+            0.0,
+            np.where(
+                pi <= 15.0,
+                3.37e-6 * (pi ** 1.404),
+                np.where(
+                    pi <= 70.0,
+                    7.0e-7 * (pi ** 1.976),
+                    2.7e-5 * (pi ** 1.115),
+                ),
+            ),
+        )
+        return n_ip
+
+    def predict_k_factor(
+        self,
+        shear_strain_pct: Union[float, np.ndarray],
+        PI_pct: Union[float, np.ndarray]
+    ) -> Union[float, np.ndarray]:
+        """Compute strain-and-plasticity factor K(gamma, PI)."""
+        gamma_dec = np.maximum(np.asarray(shear_strain_pct, dtype=float) / 100.0, 1e-10)
+        n_ip = self.plasticity_factor_n(PI_pct)
+        arg = np.maximum((0.000102 + n_ip) / gamma_dec, 1e-12)
+        return 0.5 * (1.0 + np.tanh(0.492 * np.log(arg)))
+
+    def predict_stress_exponent_diff(
+        self,
+        shear_strain_pct: Union[float, np.ndarray],
+        PI_pct: Union[float, np.ndarray]
+    ) -> Union[float, np.ndarray]:
+        """Compute stress-exponent differential m(gamma, PI) - m0."""
+        gamma_dec = np.maximum(np.asarray(shear_strain_pct, dtype=float) / 100.0, 1e-10)
+        pi = np.maximum(np.asarray(PI_pct, dtype=float), 0.0)
+        arg = np.maximum(0.000556 / gamma_dec, 1e-12)
+        return 0.272 * (1.0 - np.tanh(0.4 * np.log(arg))) * np.exp(-0.0145 * (pi ** 1.3))
+
+    def predict_gmax(
+        self,
+        void_ratio: Union[float, np.ndarray],
+        confining_pressure_kPa: Union[float, np.ndarray]
+    ) -> Union[float, np.ndarray]:
+        """Predict small-strain shear modulus Gmax (MPa) using Hardin void-ratio relation."""
+        e = np.asarray(void_ratio, dtype=float)
+        s0 = np.asarray(confining_pressure_kPa, dtype=float)
+        fe = (2.973 - e) ** 2 / (1.0 + e)
+        stress_ratio = np.maximum(s0 / self.pa, 1e-4) ** 0.5
+        return np.maximum(self.A_gmax * fe * stress_ratio, 1e-2)
+
+    def predict_modulus_reduction(
+        self,
+        shear_strain_pct: Union[float, np.ndarray],
+        PI_pct: Union[float, np.ndarray],
+        confining_pressure_kPa: Union[float, np.ndarray]
+    ) -> Union[float, np.ndarray]:
+        """Predict normalized shear modulus G / Gmax in [0, 1]."""
+        s0 = np.maximum(np.asarray(confining_pressure_kPa, dtype=float), 1e-4)
+        k_factor = self.predict_k_factor(shear_strain_pct, PI_pct)
+        m_diff = self.predict_stress_exponent_diff(shear_strain_pct, PI_pct)
+        reduction = k_factor * (s0 ** m_diff)
+        return np.clip(reduction, 0.0, 1.0)
+
+    def predict_damping(
+        self,
+        shear_strain_pct: Union[float, np.ndarray],
+        PI_pct: Union[float, np.ndarray],
+        confining_pressure_kPa: Union[float, np.ndarray]
+    ) -> Union[float, np.ndarray]:
+        """Predict material damping ratio D [%] from G/Gmax and PI."""
+        pi = np.maximum(np.asarray(PI_pct, dtype=float), 0.0)
+        g_ratio = self.predict_modulus_reduction(shear_strain_pct, pi, confining_pressure_kPa)
+        plasticity_scale = 0.5 * (1.0 + np.exp(-0.0145 * (pi ** 1.3)))
+        damping = 33.3 * plasticity_scale * (0.586 * (g_ratio ** 2) - 1.547 * g_ratio + 1.0)
+        return np.maximum(damping, 0.0)
+
+    def predict(
+        self,
+        void_ratio: Union[float, np.ndarray],
+        PI_pct: Union[float, np.ndarray],
+        confining_pressure_kPa: Union[float, np.ndarray],
+        shear_strain_pct: Union[float, np.ndarray]
+    ) -> Tuple[np.ndarray, np.ndarray]:
+        """Predict absolute shear modulus G (MPa) and damping ratio D (%)."""
+        gmax = self.predict_gmax(void_ratio, confining_pressure_kPa)
+        g_ratio = self.predict_modulus_reduction(shear_strain_pct, PI_pct, confining_pressure_kPa)
+        g = gmax * g_ratio
+        d = self.predict_damping(shear_strain_pct, PI_pct, confining_pressure_kPa)
+        return g, d
+
+
+class Zhang2005Model:
+    """
+    Zhang, Andrus & Juang (2005) empirical dynamic modulus reduction and damping model
+    for Quaternary and Tertiary (and older) soils.
+
+    Reference:
+        Zhang, J., Andrus, R. D., & Juang, C. H. (2005). Normalized shear modulus and
+        material damping ratio relationships. Journal of Geotechnical and Geoenvironmental
+        Engineering, ASCE, 131(4), 453–464.
+
+    Equations:
+        G / Gmax = 1 / (1 + (gamma / gamma_r)^alpha)
+        gamma_r = gamma_r1 * (sigma0 / pa)^k
+        Dmin = Dmin1 * (sigma0 / pa)^(-k / 2)
+        D [%] = 10.6 * (G / Gmax)^2 - 31.6 * (G / Gmax) + 21.0 + Dmin
+
+    Geologic age coefficients (as functions of Plasticity Index PI [%]):
+        Quaternary:
+            alpha = 0.0021 * PI + 0.834
+            k     = 0.316 * exp(-0.0142 * PI)
+            gamma_r1 [%] = 0.0749 + 0.0011 * PI
+            Dmin1 [%]    = 0.0081 * PI + 0.82
+        Tertiary and older:
+            alpha = 0.0008 * PI + 1.026
+            k     = 0.316 * exp(-0.0110 * PI)
+            gamma_r1 [%] = 0.0310 + 0.00041 * PI
+            Dmin1 [%]    = 0.0081 * PI + 0.82
+    """
+
+    def __init__(self, age: str = "quaternary", A_gmax: float = 19.63, pa: float = 100.0):
+        age_norm = age.strip().lower()
+        if age_norm not in ("quaternary", "tertiary"):
+            raise ValueError(f"Unsupported geologic age '{age}'. Use 'quaternary' or 'tertiary'.")
+        self.age = age_norm
+        self.A_gmax = A_gmax
+        self.pa = pa
+
+    def predict_alpha(self, PI_pct: Union[float, np.ndarray]) -> Union[float, np.ndarray]:
+        """Predict curvature exponent alpha."""
+        pi = np.maximum(np.asarray(PI_pct, dtype=float), 0.0)
+        if self.age == "quaternary":
+            return 0.0021 * pi + 0.834
+        return 0.0008 * pi + 1.026
+
+    def predict_k(self, PI_pct: Union[float, np.ndarray]) -> Union[float, np.ndarray]:
+        """Predict confining stress exponent k."""
+        pi = np.maximum(np.asarray(PI_pct, dtype=float), 0.0)
+        decay = 0.0142 if self.age == "quaternary" else 0.0110
+        return 0.316 * np.exp(-decay * pi)
+
+    def predict_gamma_r1(self, PI_pct: Union[float, np.ndarray]) -> Union[float, np.ndarray]:
+        """Predict reference shear strain gamma_r1 [%] at pa = 100 kPa."""
+        pi = np.maximum(np.asarray(PI_pct, dtype=float), 0.0)
+        if self.age == "quaternary":
+            return 0.0749 + 0.0011 * pi
+        return 0.0310 + 0.00041 * pi
+
+    def predict_gamma_r(
+        self,
+        PI_pct: Union[float, np.ndarray],
+        confining_pressure_kPa: Union[float, np.ndarray]
+    ) -> Union[float, np.ndarray]:
+        """Predict stress-adjusted reference shear strain gamma_r [%]."""
+        gamma_r1 = self.predict_gamma_r1(PI_pct)
+        k = self.predict_k(PI_pct)
+        stress_ratio = np.maximum(np.asarray(confining_pressure_kPa, dtype=float) / self.pa, 1e-4)
+        return np.maximum(gamma_r1 * (stress_ratio ** k), 1e-6)
+
+    def predict_dmin1(self, PI_pct: Union[float, np.ndarray]) -> Union[float, np.ndarray]:
+        """Predict small-strain minimum damping Dmin1 [%] at pa = 100 kPa."""
+        pi = np.maximum(np.asarray(PI_pct, dtype=float), 0.0)
+        return 0.0081 * pi + 0.82
+
+    def predict_dmin(
+        self,
+        PI_pct: Union[float, np.ndarray],
+        confining_pressure_kPa: Union[float, np.ndarray]
+    ) -> Union[float, np.ndarray]:
+        """Predict stress-adjusted minimum damping ratio Dmin [%]."""
+        dmin1 = self.predict_dmin1(PI_pct)
+        k = self.predict_k(PI_pct)
+        stress_ratio = np.maximum(np.asarray(confining_pressure_kPa, dtype=float) / self.pa, 1e-4)
+        return np.maximum(dmin1 * (stress_ratio ** (-0.5 * k)), 0.0)
+
+    def predict_gmax(
+        self,
+        void_ratio: Union[float, np.ndarray],
+        confining_pressure_kPa: Union[float, np.ndarray]
+    ) -> Union[float, np.ndarray]:
+        """Predict Gmax (MPa) using Hardin formulation."""
+        e = np.asarray(void_ratio, dtype=float)
+        s0 = np.asarray(confining_pressure_kPa, dtype=float)
+        fe = (2.973 - e) ** 2 / (1.0 + e)
+        stress_ratio = np.maximum(s0 / self.pa, 1e-4) ** 0.5
+        return np.maximum(self.A_gmax * fe * stress_ratio, 1e-2)
+
+    def predict_modulus_reduction(
+        self,
+        shear_strain_pct: Union[float, np.ndarray],
+        PI_pct: Union[float, np.ndarray],
+        confining_pressure_kPa: Union[float, np.ndarray]
+    ) -> Union[float, np.ndarray]:
+        """Predict normalized shear modulus G / Gmax in [0, 1]."""
+        gamma = np.maximum(np.asarray(shear_strain_pct, dtype=float), 0.0)
+        gamma_r = self.predict_gamma_r(PI_pct, confining_pressure_kPa)
+        alpha = self.predict_alpha(PI_pct)
+        reduction = 1.0 / (1.0 + ((gamma / gamma_r) ** alpha))
+        return np.clip(reduction, 0.0, 1.0)
+
+    def predict_damping(
+        self,
+        shear_strain_pct: Union[float, np.ndarray],
+        PI_pct: Union[float, np.ndarray],
+        confining_pressure_kPa: Union[float, np.ndarray]
+    ) -> Union[float, np.ndarray]:
+        """Predict material damping ratio D [%]."""
+        g_ratio = self.predict_modulus_reduction(shear_strain_pct, PI_pct, confining_pressure_kPa)
+        dmin = self.predict_dmin(PI_pct, confining_pressure_kPa)
+        d_poly = 10.6 * (g_ratio ** 2) - 31.6 * g_ratio + 21.0
+        return np.maximum(d_poly + dmin, 0.0)
+
+    def predict(
+        self,
+        void_ratio: Union[float, np.ndarray],
+        PI_pct: Union[float, np.ndarray],
+        confining_pressure_kPa: Union[float, np.ndarray],
+        shear_strain_pct: Union[float, np.ndarray]
+    ) -> Tuple[np.ndarray, np.ndarray]:
+        """Predict absolute shear modulus G (MPa) and damping ratio D [%]."""
+        gmax = self.predict_gmax(void_ratio, confining_pressure_kPa)
+        g_ratio = self.predict_modulus_reduction(shear_strain_pct, PI_pct, confining_pressure_kPa)
+        g = gmax * g_ratio
+        d = self.predict_damping(shear_strain_pct, PI_pct, confining_pressure_kPa)
+        return g, d

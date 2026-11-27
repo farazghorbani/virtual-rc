@@ -1,0 +1,5 @@
+Intensity_Level,N_Cases,Darendeli_PGA_MAE_g,VirtualRC_PGA_MAE_g,PGA_MAE_Reduction_pct,Darendeli_Sa_MAE_g,VirtualRC_Sa_MAE_g,Sa_MAE_Reduction_pct,CQR_Sa_Coverage_pct,Mean_CQR_Band_Width_g,Exceeds_Lab_Strain_Cases
+PGA_rock = 0.10g,18,0.01072,0.00669,37.59,0.01567,0.01044,33.39,94.33,0.08398,0
+PGA_rock = 0.25g,18,0.03249,0.03207,1.29,0.07067,0.04815,31.87,95.11,0.34206,1
+PGA_rock = 0.40g,18,0.05304,0.0341,35.71,0.11807,0.07545,36.1,95.67,0.53064,9
+Overall (All Intensities),54,0.03208,0.02428,24.3,0.06814,0.04468,34.43,95.04,0.3189,10

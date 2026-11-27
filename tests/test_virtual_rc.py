@@ -8,12 +8,19 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import GroupKFold
 
-from src.data_loader import STANDARDIZED_SCHEMA, load_clean_data, clean_soil_type
+from src.data_loader import (
+    STANDARDIZED_SCHEMA,
+    load_clean_data,
+    clean_soil_type,
+    load_specimen_site_metadata
+)
 from src.physics_baseline import (
     HardinDrnevichModel,
     DarendeliModel,
     SimplifiedBaselineModel,
     SimplifiedBaseline,
+    IshibashiZhang1993Model,
+    Zhang2005Model,
     compute_masing_damping_numerical,
     compute_exact_darendeli_damping_numerical
 )
@@ -25,10 +32,14 @@ from src.surrogate_rc import (
     GPSurrogate,
     PhysicsEnsembleSurrogate,
     ConformalPredictor,
+    CatBoostQuantileSurrogate,
+    CQRPredictor,
+    BlackBoxCatBoostSurrogate,
+    compute_uq_metrics,
     enforce_monotonicity
 )
 from src.pinn_rc import MonoPINN, MonoPINNSurrogate
-from src.evaluate import compute_curve_physical_violation_rate
+from src.evaluate import compute_curve_physical_violation_rate, compute_a20_index
 
 
 @pytest.fixture(scope="session")
@@ -527,5 +538,656 @@ class TestCatBoostMonotonicityAblation:
         # Raw models must have non-zero physical violations
         assert df_abl.loc[df_abl["Model"] == "2. CatBoost w/ Residual Constraint [Raw]", "Curve_Physical_Violation_Rate_pct"].iloc[0] > 50.0
         assert df_abl.loc[df_abl["Model"] == "4. CatBoost w/o Residual Constraint [Raw]", "Curve_Physical_Violation_Rate_pct"].iloc[0] > 50.0
+
+
+class TestA20IndexMetric:
+    """Unit tests verifying compute_a20_index geotechnical metric."""
+
+    def test_a20_exact_matches(self):
+        """Exact matching predictions produce ratio = 1.0, a20 = 1.0."""
+        y_true = np.array([0.1, 0.45, 0.82, 1.0, 50.0])
+        y_pred = np.array([0.1, 0.45, 0.82, 1.0, 50.0])
+        score = compute_a20_index(y_true, y_pred)
+        assert score == 1.0
+
+    def test_a20_exact_zero_handling(self):
+        """Both y_true and y_pred are 0.0: should be safely handled as exact match."""
+        y_true = np.array([0.0, 0.0])
+        y_pred = np.array([0.0, 0.0])
+        score = compute_a20_index(y_true, y_pred)
+        assert score == 1.0
+
+    def test_a20_boundary_conditions(self):
+        """Ratios exactly on boundaries: y_true / y_pred == 0.80 and 1.20."""
+        y_pred = np.array([1.0, 1.0])
+        y_true = np.array([0.80, 1.20])
+        score = compute_a20_index(y_true, y_pred)
+        assert score == 1.0
+
+        # Reversed check: y_true = 1.0, y_pred = 1.25 => y_true / y_pred = 0.80
+        y_true2 = np.array([1.0, 1.0])
+        y_pred2 = np.array([1.25, 1.0 / 1.20])
+        score2 = compute_a20_index(y_true2, y_pred2)
+        assert score2 == 1.0
+
+    def test_a20_out_of_bounds_values(self):
+        """Values strictly outside [0.80, 1.20] boundary window."""
+        y_pred = np.array([1.0, 1.0, 1.0, 1.0])
+        y_true = np.array([0.79, 1.21, 0.50, 2.00])
+        score = compute_a20_index(y_true, y_pred)
+        assert score == 0.0
+
+    def test_a20_zero_and_near_zero_prediction_safety(self):
+        """Safely handle near-zero or zero predictions without division-by-zero errors."""
+        y_true = np.array([1.0, 0.5, 0.0])
+        y_pred = np.array([0.0, 1e-12, 0.0])
+        # First sample: y_pred=0, y_true=1 => ratio=inf (out of bounds)
+        # Second sample: y_pred=1e-12, y_true=0.5 => ratio=inf (out of bounds)
+        # Third sample: both zero => ratio=1.0 (in bounds)
+        score = compute_a20_index(y_true, y_pred)
+        assert np.isclose(score, 1.0 / 3.0)
+
+    def test_a20_negative_predictions(self):
+        """Negative predictions for positive physical quantities fall outside [0.80, 1.20]."""
+        y_true = np.array([1.0, 0.5])
+        y_pred = np.array([-1.0, -0.5])
+        score = compute_a20_index(y_true, y_pred)
+        assert score == 0.0
+
+    def test_a20_synthetic_fraction(self):
+        """Verify known fraction on a mixed synthetic array (6 in-bounds, 4 out-of-bounds)."""
+        y_true = np.array([1.0, 1.05, 0.95, 0.80, 1.20, 1.0,  0.79, 1.21, 0.30, 3.50])
+        y_pred = np.array([1.0, 1.00, 1.00, 1.00, 1.00, 1.0,  1.00, 1.00, 1.00, 1.00])
+        score = compute_a20_index(y_true, y_pred)
+        assert np.isclose(score, 0.60)
+
+    def test_a20_empty_arrays(self):
+        """Empty input arrays return 0.0 gracefully."""
+        score = compute_a20_index(np.array([]), np.array([]))
+        assert score == 0.0
+
+
+class TestShapExplainability:
+    """Unit tests verifying TreeExplainer SHAP integration."""
+
+    def test_shap_catboost_explainer(self, sharif_dataset):
+        import shap
+        fe = FeatureEngineer()
+        X, priors = fe.transform(sharif_dataset)
+        y_res_gg = sharif_dataset["G_Gmax"].values - priors["G_Gmax_darendeli"]
+        y_res_d = sharif_dataset["Damping_Ratio_pct"].values - priors["D_darendeli"]
+
+        cb = CatBoostSurrogate(iterations=10, depth=3, gamma_feature_idx=fe.gamma_feature_idx)
+        cb.fit(X, y_res_gg, y_res_d)
+
+        explainer_gg = shap.TreeExplainer(cb.model_gg)
+        shap_vals_gg = explainer_gg.shap_values(X)
+        assert shap_vals_gg.shape == X.shape
+        assert not np.any(np.isnan(shap_vals_gg))
+
+        explainer_d = shap.TreeExplainer(cb.model_d)
+        shap_vals_d = explainer_d.shap_values(X)
+        assert shap_vals_d.shape == X.shape
+        assert not np.any(np.isnan(shap_vals_d))
+
+
+class TestClassicalClayBaselines:
+    """Unit tests verifying Ishibashi-Zhang (1993) and Zhang et al. (2005) formulations."""
+
+    def test_ishibashi_zhang_1993_equations_and_monotonicity(self):
+        model = IshibashiZhang1993Model()
+        # Piecewise n(PI) check
+        assert float(model.plasticity_factor_n(0.0)) == 0.0
+        assert np.isclose(float(model.plasticity_factor_n(10.0)), 3.37e-6 * (10.0 ** 1.404))
+        assert np.isclose(float(model.plasticity_factor_n(30.0)), 7.0e-7 * (30.0 ** 1.976))
+        assert np.isclose(float(model.plasticity_factor_n(80.0)), 2.7e-5 * (80.0 ** 1.115))
+
+        strains = np.logspace(-4, 0, 25)
+        for pi in [0.0, 15.0, 30.0, 60.0]:
+            for s0 in [50.0, 150.0, 400.0]:
+                gg = model.predict_modulus_reduction(strains, pi, s0)
+                d = model.predict_damping(strains, pi, s0)
+                assert np.all((gg >= 0.0) & (gg <= 1.0))
+                assert np.all(np.diff(gg) <= 1e-12), f"IZ93 G/Gmax not monotonic decreasing for PI={pi}, s0={s0}"
+                assert np.all(np.diff(d) >= -1e-12), f"IZ93 D not monotonic increasing for PI={pi}, s0={s0}"
+                # Small-strain plateau near 1.0
+                assert gg[0] > 0.99
+
+        # Closed-form damping limit check at vanishing strain (G/Gmax -> 1.0)
+        d_zero = float(model.predict_damping(1e-6, 0.0, 100.0))
+        expected_sand_dmin = 33.3 * (0.586 - 1.547 + 1.0)
+        assert abs(d_zero - expected_sand_dmin) < 1e-3
+
+    def test_zhang_2005_quaternary_and_tertiary_models(self):
+        with pytest.raises(ValueError):
+            Zhang2005Model(age="holocene")
+
+        strains = np.logspace(-4, 0, 25)
+        for age in ["quaternary", "tertiary"]:
+            model = Zhang2005Model(age=age)
+            for pi in [0.0, 15.0, 30.0, 50.0]:
+                for s0 in [50.0, 100.0, 300.0]:
+                    gamma_r = float(model.predict_gamma_r(pi, s0))
+                    assert gamma_r > 0
+                    # At gamma = gamma_r, G/Gmax must equal exactly 0.5
+                    gg_at_gr = float(model.predict_modulus_reduction(gamma_r, pi, s0))
+                    assert abs(gg_at_gr - 0.5) < 1e-6, f"Zhang2005 ({age}) G/Gmax(gamma_r)={gg_at_gr}"
+
+                    # Vanishing strain damping converges smoothly to Dmin
+                    dmin = float(model.predict_dmin(pi, s0))
+                    d_tiny = float(model.predict_damping(1e-8, pi, s0))
+                    assert abs(d_tiny - dmin) < 1e-4
+
+                    # Strict monotonicity along strain
+                    gg = model.predict_modulus_reduction(strains, pi, s0)
+                    d = model.predict_damping(strains, pi, s0)
+                    assert np.all(np.diff(gg) < 0)
+                    assert np.all(np.diff(d) > 0)
+
+        # Verify Quaternary has larger reference strain than Tertiary at identical PI & stress
+        zq = Zhang2005Model(age="quaternary")
+        zt = Zhang2005Model(age="tertiary")
+        assert float(zq.predict_gamma_r(30.0, 100.0)) > float(zt.predict_gamma_r(30.0, 100.0))
+
+
+class TestCQRAndUncertainty:
+    """Unit tests verifying CatBoostQuantileSurrogate, CQRPredictor, and Winkler score."""
+
+    def test_compute_uq_metrics_exact_winkler(self):
+        y = np.array([1.0, 2.0, 0.5, 3.0])
+        lo = np.array([0.8, 1.5, 0.7, 2.0])
+        hi = np.array([1.2, 2.5, 1.1, 2.8])
+        # Covered: index 0 (w=0.4), index 1 (w=1.0).
+        # Index 2: y=0.5 < lo=0.7 => w=0.4 + 40*(0.2)=8.4.
+        # Index 3: y=3.0 > hi=2.8 => w=0.8 + 40*(0.2)=8.8.
+        res = compute_uq_metrics(y, lo, hi, alpha=0.05)
+        assert abs(res["coverage_pct"] - 50.0) < 1e-6
+        assert abs(res["mpiw"] - np.mean([0.4, 1.0, 0.4, 0.8])) < 1e-6
+        assert abs(res["winkler_score"] - np.mean([0.4, 1.0, 8.4, 8.8])) < 1e-6
+
+    def test_cqr_predictor_trumpet_and_isotonic_bounds(self):
+        strains = np.array([1e-4, 1e-3, 1e-2, 5e-2, 1e-1, 5e-1] * 10)
+        specs = np.repeat([f"S_{i}" for i in range(10)], 6)
+        rng = np.random.RandomState(7)
+
+        # Heteroscedastic synthetic data: tiny noise at small strain, wider noise at large strain
+        gg_true = 1.0 / (1.0 + (strains / 0.04) ** 0.9)
+        noise_scale_gg = 0.002 + 0.06 * (1.0 - gg_true)
+        y_gg = np.clip(gg_true + rng.normal(0, noise_scale_gg), 0.01, 1.0)
+        q_gg_lo = np.clip(gg_true - 1.5 * noise_scale_gg, 0.01, 1.0)
+        q_gg_hi = np.clip(gg_true + 1.5 * noise_scale_gg, 0.01, 1.0)
+
+        d_true = 1.5 + 15.0 * (1.0 - gg_true)
+        noise_scale_d = 0.2 + 1.5 * (1.0 - gg_true)
+        y_d = np.maximum(d_true + rng.normal(0, noise_scale_d), 0.0)
+        q_d_lo = np.maximum(d_true - 1.5 * noise_scale_d, 0.0)
+        q_d_hi = np.maximum(d_true + 1.5 * noise_scale_d, 0.0)
+
+        for mode in ["scaled", "additive"]:
+            cqr = CQRPredictor(alpha=0.05, mode=mode)
+            cqr.calibrate(y_gg, q_gg_lo, q_gg_hi, y_d, q_d_lo, q_d_hi)
+            ci = cqr.predict_intervals(q_gg_lo, q_gg_hi, q_d_lo, q_d_hi, strains=strains, specimen_ids=specs)
+
+            assert np.all(ci["gg_ci_lower"] <= ci["gg_ci_upper"] + 1e-9)
+            assert np.all(ci["d_ci_lower"] <= ci["d_ci_upper"] + 1e-9)
+            cov_gg = np.mean((y_gg >= ci["gg_ci_lower"]) & (y_gg <= ci["gg_ci_upper"]))
+            cov_d = np.mean((y_d >= ci["d_ci_lower"]) & (y_d <= ci["d_ci_upper"]))
+            assert cov_gg >= 0.93
+            assert cov_d >= 0.93
+
+            # Verify trumpet shape: small-strain width < large-strain width
+            sm_w = np.mean(ci["gg_ci_upper"][strains < 1e-3] - ci["gg_ci_lower"][strains < 1e-3])
+            lg_w = np.mean(ci["gg_ci_upper"][strains >= 1e-1] - ci["gg_ci_lower"][strains >= 1e-1])
+            assert sm_w < lg_w, f"Expected trumpet interval ({mode}): sm_w={sm_w}, lg_w={lg_w}"
+
+            # Verify 0% curve monotonicity violation on both bounds
+            df_tmp = pd.DataFrame({"Specimen_ID": specs, "Shear_Strain_pct": strains})
+            tot_lo, _, _ = compute_curve_physical_violation_rate(df_tmp, ci["gg_ci_lower"], ci["d_ci_lower"])
+            tot_hi, _, _ = compute_curve_physical_violation_rate(df_tmp, ci["gg_ci_upper"], ci["d_ci_upper"])
+            assert tot_lo == 0.0 and tot_hi == 0.0
+
+    def test_catboost_quantile_surrogate_training(self, sharif_dataset):
+        fe = FeatureEngineer()
+        X, priors = fe.transform(sharif_dataset)
+        y_res_gg = sharif_dataset["G_Gmax"].values - priors["G_Gmax_darendeli"]
+        y_res_d = sharif_dataset["Damping_Ratio_pct"].values - priors["D_darendeli"]
+        strains = sharif_dataset["Shear_Strain_pct"].values
+        specs = sharif_dataset["Specimen_ID"].values
+
+        cbq = CatBoostQuantileSurrogate(iterations=25, depth=3)
+        cbq.fit(X, y_res_gg, y_res_d)
+        gg_lo, gg_hi, d_lo, d_hi = cbq.predict(
+            X, priors["G_Gmax_darendeli"], priors["D_darendeli"],
+            strains=strains, specimen_ids=specs, apply_isotonic=True
+        )
+        assert np.all(gg_lo <= gg_hi + 1e-9)
+        assert np.all(d_lo <= d_hi + 1e-9)
+        assert np.all((gg_lo >= 0.01) & (gg_hi <= 1.0))
+        assert np.all(d_lo >= 0.0)
+
+
+class TestPhysicalAuditAndMetadata:
+    """Unit tests for Black-Box CatBoost, site metadata extraction, and Q1 output files."""
+
+    def test_black_box_catboost_has_no_physics_priors(self, sharif_dataset):
+        bb = BlackBoxCatBoostSurrogate(iterations=20, depth=4)
+        for col in bb.RAW_FEATURE_NAMES:
+            assert "darendeli" not in col and "_hd" not in col and "norm_strain" not in col
+        X_raw = bb.extract_raw_features(sharif_dataset)
+        assert X_raw.shape == (len(sharif_dataset), len(bb.RAW_FEATURE_NAMES))
+        bb.fit(X_raw, sharif_dataset["G_Gmax"].values, sharif_dataset["Damping_Ratio_pct"].values)
+        pgg, pd_ = bb.predict(
+            X_raw, strains=sharif_dataset["Shear_Strain_pct"].values,
+            specimen_ids=sharif_dataset["Specimen_ID"].values
+        )
+        assert np.all((pgg >= 0.01) & (pgg <= 1.0))
+        assert np.all(pd_ >= 0.0)
+
+    def test_site_metadata_extraction(self, cleaned_dataset):
+        xlsx_path = "data/external/Italian_Clays_Archive.xlsx"
+        if not os.path.exists(xlsx_path):
+            pytest.skip(f"Raw archive not found at {xlsx_path}")
+        meta = load_specimen_site_metadata(xlsx_path)
+        merged = cleaned_dataset[["Specimen_ID"]].drop_duplicates().merge(meta, on="Specimen_ID", how="left")
+        assert merged["Site"].isna().sum() == 0
+        assert merged["Site"].nunique() == 55
+
+    def test_q1_results_artifacts_integrity(self):
+        required_files = [
+            "results/uq_comparison.csv",
+            "results/uq_comparison.md",
+            "results/ood_extrapolation_comparison.csv",
+            "results/ood_extrapolation_comparison.md",
+            "results/parametric_physics_sweep.png",
+            "results/strain_regime_metrics.csv",
+            "results/strain_regime_metrics.md",
+            "results/coupled_gd_comparison.csv",
+            "results/coupled_gd_comparison.md",
+            "results/loso_vs_groupkfold_comparison.csv",
+            "results/loso_vs_groupkfold_comparison.md",
+        ]
+        for path in required_files:
+            assert os.path.exists(path), f"Missing required output artifact: {path}"
+
+        uq_df = pd.read_csv("results/uq_comparison.csv")
+        assert set(uq_df["Method"].unique()) == {"Fixed Conformal", "CQR (Additive)", "CQR (Scaled)"}
+        assert (uq_df[uq_df["Method"] == "CQR (Scaled)"]["Bounds_Violation_Rate_pct"] == 0.0).all()
+
+        ood_df = pd.read_csv("results/ood_extrapolation_comparison.csv")
+        assert ood_df["OOD_Split"].nunique() == 2
+
+        loso_df = pd.read_csv("results/loso_vs_groupkfold_comparison.csv")
+        assert loso_df["CV_Protocol"].nunique() == 2
+
+
+class TestSiteResponseSolver:
+    """Unit tests for 1D viscoelastic wave propagation and equivalent-linear SRA solver."""
+
+    def test_analytical_uniform_damped_layer_transfer_function_rigid_base(self):
+        """
+        Verify multi-layer transfer function solver against exact analytical
+        viscoelastic damped uniform soil layer solution |H(f)| = 1 / |cos(k* H)|
+        with G* = G(1 + 2iD).
+        """
+        from src.site_response import (
+            analytical_uniform_transfer_function,
+            compute_layer_transfer_functions,
+        )
+
+        freqs = np.linspace(0.0, 25.0, 501)
+        H = 30.0
+        vs = 180.0
+        rho = 1950.0
+        for damping in [0.02, 0.05, 0.12]:
+            # Hand-derived analytical |H(f)| = 1 / |cos(k* H)|
+            omega = 2.0 * np.pi * freqs
+            vs_star = vs * np.sqrt(1.0 + 2j * damping)
+            k_star = omega / vs_star
+            expected_mag = 1.0 / np.abs(np.cos(k_star * H))
+
+            # Helper analytical function matches hand calculation
+            h_ana = analytical_uniform_transfer_function(
+                freqs, thickness_m=H, vs_mps=vs, damping_decimal=damping, vs_rock_mps=None
+            )
+            np.testing.assert_allclose(np.abs(h_ana), expected_mag, rtol=1e-12, atol=1e-12)
+
+            # 15-sublayer discretized Kramer (1996) solver matches exact uniform solution
+            n_sub = 15
+            h_surf, h_strain = compute_layer_transfer_functions(
+                freqs_hz=freqs,
+                thicknesses_m=np.full(n_sub, H / n_sub),
+                vs_mps=np.full(n_sub, vs),
+                densities_kg_m3=np.full(n_sub, rho),
+                damping_decimal=np.full(n_sub, damping),
+                vs_rock_mps=None,
+            )
+            np.testing.assert_allclose(np.abs(h_surf), expected_mag, rtol=1e-10, atol=1e-10)
+            assert h_strain.shape == (n_sub, len(freqs))
+            assert not np.any(np.isnan(h_strain)) and not np.any(np.isinf(h_strain))
+
+            # Peak near fundamental frequency f1 = Vs / (4H) = 1.5 Hz
+            f1_idx = int(np.argmin(np.abs(freqs - vs / (4.0 * H))))
+            assert np.abs(h_surf[f1_idx]) > 1.0 / (2.0 * damping) * 0.5
+
+    def test_analytical_uniform_layer_elastic_bedrock_transfer_function(self):
+        """Verify elastic half-space outcrop transfer function against 1 / |cos(k* H) + i alpha* sin(k* H)|."""
+        from src.site_response import compute_layer_transfer_functions
+
+        freqs = np.linspace(0.0, 20.0, 401)
+        H = 30.0
+        vs_soil = 200.0
+        rho_soil = 1900.0
+        d_soil = 0.04
+        vs_rock = 760.0
+        rho_rock = 2400.0
+        d_rock = 0.005
+
+        omega = 2.0 * np.pi * freqs
+        vs_s_star = vs_soil * np.sqrt(1.0 + 2j * d_soil)
+        vs_r_star = vs_rock * np.sqrt(1.0 + 2j * d_rock)
+        k_star = omega / vs_s_star
+        alpha_star = (rho_soil * vs_s_star) / (rho_rock * vs_r_star)
+        expected = 1.0 / (np.cos(k_star * H) + 1j * alpha_star * np.sin(k_star * H))
+
+        n_sub = 30
+        h_surf, _ = compute_layer_transfer_functions(
+            freqs_hz=freqs,
+            thicknesses_m=np.full(n_sub, H / n_sub),
+            vs_mps=np.full(n_sub, vs_soil),
+            densities_kg_m3=np.full(n_sub, rho_soil),
+            damping_decimal=np.full(n_sub, d_soil),
+            vs_rock_mps=vs_rock,
+            rho_rock_kg_m3=rho_rock,
+            damping_rock_decimal=d_rock,
+        )
+        np.testing.assert_allclose(h_surf, expected, rtol=1e-10, atol=1e-10)
+
+    def test_causal_wave_propagation_travel_time(self):
+        """Verify causal arrival time t0 + H/Vs in time-domain FFT propagation."""
+        from src.site_response import propagate_linear_1d
+
+        dt = 0.005
+        n = 1000
+        t = np.arange(n) * dt
+        t0 = 1.0
+        # Ricker-like wavelet centered at t0 = 1.0 s
+        f_p = 8.0
+        tau = t - t0
+        pulse = (1.0 - 2.0 * (np.pi * f_p * tau) ** 2) * np.exp(-(np.pi * f_p * tau) ** 2)
+
+        H = 30.0
+        vs = 150.0  # One-way travel time H/Vs = 0.20 s
+        n_sub = 10
+        acc_surf, strain_pct = propagate_linear_1d(
+            acc_rock_g=pulse,
+            dt=dt,
+            thicknesses_m=np.full(n_sub, H / n_sub),
+            vs_mps=np.full(n_sub, vs),
+            densities_kg_m3=np.full(n_sub, 1900.0),
+            damping_decimal=np.full(n_sub, 0.02),
+            vs_rock_mps=None,
+        )
+        assert acc_surf.shape == (n,)
+        assert strain_pct.shape == (n_sub, n)
+        # First arrival peak at surface must be near t0 + H/Vs = 1.20 s (never t0 - 0.20 = 0.80 s)
+        t_peak = t[int(np.argmax(np.abs(acc_surf)))]
+        assert abs(t_peak - (t0 + H / vs)) < 0.03, f"Expected causal peak near 1.20 s, got {t_peak:.3f} s"
+        # Strain increases with depth toward base
+        max_strain_per_layer = np.max(np.abs(strain_pct), axis=1)
+        assert max_strain_per_layer[-1] > max_strain_per_layer[0]
+
+    def test_nigam_jennings_response_spectrum_physics(self):
+        """Verify 5%-damped elastic response spectrum S_a(T) against exact SDOF limits."""
+        from src.site_response import compute_response_spectrum
+
+        dt = 0.005
+        t = np.arange(0.0, 20.0, dt)
+        # Steady-state harmonic excitation at f_target = 2.0 Hz (T = 0.5 s), amp = 0.10 g
+        f_exc = 2.0
+        amp_g = 0.10
+        # Ramp up smoothly to avoid transient overshoot distorting steady-state peak
+        ramp = np.minimum(t / 3.0, 1.0)
+        acc_harm = amp_g * ramp * np.sin(2.0 * np.pi * f_exc * t)
+
+        periods = np.array([0.005, 0.25, 0.50, 1.0, 2.5])
+        sa_periods, sa_g = compute_response_spectrum(acc_harm, dt=dt, periods_s=periods, damping_decimal=0.05)
+
+        np.testing.assert_allclose(sa_periods, periods)
+        # Rigid limit (T -> 0): Sa(0.005 s) == PGA = 0.10 g within 2%
+        assert abs(sa_g[0] - amp_g) / amp_g < 0.02
+        # Resonant steady-state peak at T = 0.5 s, zeta = 0.05: PSA -> A0 / (2*zeta) = 1.0 g
+        assert abs(sa_g[2] - amp_g / (2.0 * 0.05)) < 0.08, f"Expected ~1.0g at resonance, got {sa_g[2]:.4f}g"
+        # Long-period attenuation: Sa(2.5 s) < amp_g
+        assert sa_g[-1] < amp_g
+
+    def test_broadband_rock_motions_deterministic_and_scaled(self):
+        """Verify synthetic broadband rock motions are deterministic, zero-mean, and scaled exactly."""
+        from src.site_response import generate_broadband_rock_motions
+
+        motions_a = generate_broadband_rock_motions(pga_levels_g=(0.10, 0.25, 0.40))
+        motions_b = generate_broadband_rock_motions(pga_levels_g=(0.10, 0.25, 0.40))
+        assert len(motions_a) == 3
+
+        for name, m_dict in motions_a.items():
+            assert abs(np.mean(m_dict["base_acc_g"])) < 1e-6
+            for pga in (0.10, 0.25, 0.40):
+                acc = m_dict["scaled"][pga]
+                np.testing.assert_allclose(acc, motions_b[name]["scaled"][pga])
+                assert abs(np.max(np.abs(acc)) - pga) < 1e-10
+                assert abs(acc[0]) < 1e-6 and abs(acc[-1]) < 1e-6
+
+    def test_equivalent_linear_sra_linear_limit_and_nonlinear_softening(self):
+        """Verify equivalent-linear solver reduces to linear limit and flags strain exceedance."""
+        from src.site_response import (
+            generate_broadband_rock_motions,
+            propagate_linear_1d,
+            run_equivalent_linear_sra,
+        )
+
+        motions = generate_broadband_rock_motions(pga_levels_g=(0.10, 0.40))
+        first_motion = next(iter(motions.values()))
+        dt = first_motion["dt"]
+        acc_010 = first_motion["scaled"][0.10]
+        acc_040 = first_motion["scaled"][0.40]
+
+        strains_grid = np.array([1e-4, 1e-3, 1e-2, 1e-1, 0.4])
+        # Constant linear curve: G/Gmax = 1.0, D = 3.0% everywhere
+        res_lin = run_equivalent_linear_sra(
+            acc_rock_g=acc_010,
+            dt=dt,
+            gmax_MPa=90.0,
+            density_Mg_m3=2.0,
+            curve_strains_pct=strains_grid,
+            curve_gg=np.ones_like(strains_grid),
+            curve_d_pct=np.full_like(strains_grid, 3.0),
+            profile_height_m=30.0,
+            n_sublayers=15,
+            vs_rock_mps=760.0,
+        )
+        assert res_lin["converged"] is True
+        assert res_lin["n_iter"] <= 2
+
+        vs_lin = np.sqrt(90.0e6 / 2000.0)
+        acc_exact_lin, _ = propagate_linear_1d(
+            acc_rock_g=acc_010,
+            dt=dt,
+            thicknesses_m=np.full(15, 2.0),
+            vs_mps=np.full(15, vs_lin),
+            densities_kg_m3=np.full(15, 2000.0),
+            damping_decimal=np.full(15, 0.03),
+            vs_rock_mps=760.0,
+        )
+        np.testing.assert_allclose(res_lin["acc_surface_g"], acc_exact_lin, rtol=1e-10, atol=1e-10)
+
+        # Nonlinear hyperbolic curve: softer clay under 0.40g induces larger strain and lower G/Gmax
+        gg_nl = 1.0 / (1.0 + (strains_grid / 0.04) ** 0.9)
+        d_nl = 1.5 + 18.0 * (1.0 - gg_nl)
+        res_nl_low = run_equivalent_linear_sra(
+            acc_rock_g=acc_010, dt=dt, gmax_MPa=60.0, density_Mg_m3=1.9,
+            curve_strains_pct=strains_grid, curve_gg=gg_nl, curve_d_pct=d_nl,
+        )
+        res_nl_high = run_equivalent_linear_sra(
+            acc_rock_g=acc_040, dt=dt, gmax_MPa=60.0, density_Mg_m3=1.9,
+            curve_strains_pct=strains_grid, curve_gg=gg_nl, curve_d_pct=d_nl,
+        )
+        assert res_nl_low["converged"] and res_nl_high["converged"]
+        assert res_nl_high["max_eff_strain_pct"] > res_nl_low["max_eff_strain_pct"]
+        assert np.min(res_nl_high["final_gg_profile"]) < np.min(res_nl_low["final_gg_profile"])
+
+        # Strain cap / exceedance flag triggers when curve terminates below induced strain
+        short_strains = np.array([1e-4, 1e-3, 1e-2])
+        res_capped = run_equivalent_linear_sra(
+            acc_rock_g=acc_040, dt=dt, gmax_MPa=60.0, density_Mg_m3=1.9,
+            curve_strains_pct=short_strains, curve_gg=np.array([1.0, 0.97, 0.75]), curve_d_pct=np.array([1.5, 2.0, 5.0]),
+        )
+        assert res_capped["exceeds_measured_strain"] is True
+
+    def test_select_representative_profiles_diversity(self, cleaned_dataset):
+        """Verify 6 diverse OOF profiles are selected from the >=0.35% strain cohort across PI and stiffness."""
+        from src.site_response import select_representative_profiles
+
+        selected = select_representative_profiles(cleaned_dataset, n_profiles=6)
+        assert len(selected) == 6
+        assert len(set(selected)) == 6
+
+        gkf = GroupKFold(n_splits=5)
+        fold_map = {}
+        for fold, (_, va) in enumerate(gkf.split(cleaned_dataset, groups=cleaned_dataset["Specimen_ID"].values), start=1):
+            for sp in cleaned_dataset.iloc[va]["Specimen_ID"].unique():
+                fold_map[sp] = fold
+
+        sub = cleaned_dataset[cleaned_dataset["Specimen_ID"].isin(selected)]
+        stats = sub.groupby("Specimen_ID").agg(
+            PI=("PI_pct", "first"),
+            Gmax=("Gmax_MPa", "first"),
+            g_min=("Shear_Strain_pct", "min"),
+            g_max=("Shear_Strain_pct", "max"),
+        )
+        assert (stats["g_min"] <= 0.0002).all()
+        assert (stats["g_max"] >= 0.35).all()
+        assert stats["PI"].max() - stats["PI"].min() >= 25.0
+        assert stats["Gmax"].max() / stats["Gmax"].min() >= 2.0
+        assert len({fold_map[sp] for sp in selected}) >= 4
+
+    def test_propagate_cqr_envelope_bounds_invariant(self):
+        """Verify 4-corner CQR propagation encloses point Sa(T) and collapses when bounds are tight."""
+        from src.site_response import generate_broadband_rock_motions, propagate_cqr_envelope
+
+        motions = generate_broadband_rock_motions(pga_levels_g=(0.25,))
+        m = next(iter(motions.values()))
+        acc = m["scaled"][0.25]
+        dt = m["dt"]
+        periods = np.geomspace(0.05, 3.0, 25)
+        strains = np.array([1e-4, 1e-3, 1e-2, 1e-1, 0.5])
+
+        gg_pt = 1.0 / (1.0 + (strains / 0.04) ** 0.9)
+        d_pt = 1.5 + 16.0 * (1.0 - gg_pt)
+        gg_lo = np.clip(gg_pt - np.array([0.005, 0.02, 0.06, 0.08, 0.06]), 0.01, 1.0)
+        gg_hi = np.clip(gg_pt + np.array([0.005, 0.02, 0.06, 0.08, 0.06]), 0.01, 1.0)
+        d_lo = np.maximum(d_pt - np.array([0.5, 0.8, 1.5, 2.5, 3.0]), 0.1)
+        d_hi = d_pt + np.array([0.5, 0.8, 1.5, 2.5, 3.0])
+
+        env = propagate_cqr_envelope(
+            acc_rock_g=acc, dt=dt, gmax_MPa=100.0, density_Mg_m3=2.0,
+            curve_strains_pct=strains,
+            gg_point=gg_pt, d_point_pct=d_pt,
+            gg_ci_lower=gg_lo, gg_ci_upper=gg_hi,
+            d_ci_lower=d_lo, d_ci_upper=d_hi,
+            periods_s=periods,
+        )
+        assert np.all(env["sa_cqr_lower_g"] > 0.0)
+        assert np.all(env["sa_cqr_lower_g"] <= env["sa_point_g"] + 1e-12)
+        assert np.all(env["sa_point_g"] <= env["sa_cqr_upper_g"] + 1e-12)
+        assert env["pga_cqr_lower_g"] <= env["pga_point_g"] <= env["pga_cqr_upper_g"]
+        assert np.mean(env["sa_cqr_upper_g"] - env["sa_cqr_lower_g"]) > 0.01
+
+        # Zero-width CQR intervals collapse identically to the point spectrum
+        env_tight = propagate_cqr_envelope(
+            acc_rock_g=acc, dt=dt, gmax_MPa=100.0, density_Mg_m3=2.0,
+            curve_strains_pct=strains,
+            gg_point=gg_pt, d_point_pct=d_pt,
+            gg_ci_lower=gg_pt, gg_ci_upper=gg_pt,
+            d_ci_lower=d_pt, d_ci_upper=d_pt,
+            periods_s=periods,
+        )
+        np.testing.assert_allclose(env_tight["sa_cqr_lower_g"], env_tight["sa_point_g"], rtol=1e-12)
+        np.testing.assert_allclose(env_tight["sa_cqr_upper_g"], env_tight["sa_point_g"], rtol=1e-12)
+
+    def test_run_site_response_benchmark_on_sharif_oof(self, sharif_dataset):
+        """Verify end-to-end OOF benchmark pipeline produces consistent case and summary tables."""
+        from src.site_response import run_site_response_benchmark
+
+        specs = list(sharif_dataset["Specimen_ID"].unique()[:2])
+        case_df, summary_df, payload = run_site_response_benchmark(
+            df=sharif_dataset,
+            specimen_ids=specs,
+            pga_levels_g=(0.10, 0.25),
+            n_splits=2,
+            max_motions=1,
+        )
+        assert len(case_df) == 2 * 1 * 2
+        assert "Overall (All Intensities)" in set(summary_df["Intensity_Level"].values)
+        overall = summary_df[summary_df["Intensity_Level"] == "Overall (All Intensities)"].iloc[0]
+        expected_pga_red = (overall["Darendeli_PGA_MAE_g"] - overall["VirtualRC_PGA_MAE_g"]) / overall["Darendeli_PGA_MAE_g"] * 100.0
+        assert abs(overall["PGA_MAE_Reduction_pct"] - expected_pga_red) < 0.05
+        assert 0.0 <= overall["CQR_Sa_Coverage_pct"] <= 100.0
+        assert "periods_s" in payload
+
+    def test_site_response_export_and_plot_helpers(self, tmp_path, sharif_dataset):
+        """Verify CSV, Markdown, and 300-DPI figure exports run cleanly to a target directory."""
+        from src.site_response import (
+            export_site_response_results,
+            plot_site_response_spectra,
+            run_site_response_benchmark,
+        )
+
+        specs = list(sharif_dataset["Specimen_ID"].unique()[:2])
+        case_df, summary_df, payload = run_site_response_benchmark(
+            df=sharif_dataset,
+            specimen_ids=specs,
+            pga_levels_g=(0.10, 0.25),
+            n_splits=2,
+            max_motions=1,
+        )
+        out_dir = str(tmp_path)
+        csv_path, md_path = export_site_response_results(case_df, summary_df, payload, output_dir=out_dir)
+        fig_path = plot_site_response_spectra(case_df, summary_df, payload, output_dir=out_dir)
+
+        assert os.path.exists(csv_path) and os.path.getsize(csv_path) > 0
+        assert os.path.exists(md_path) and os.path.getsize(md_path) > 0
+        assert os.path.exists(fig_path) and os.path.getsize(fig_path) > 10000
+
+        loaded_summary = pd.read_csv(csv_path)
+        assert "Overall (All Intensities)" in set(loaded_summary["Intensity_Level"].values)
+
+    def test_site_response_results_artifacts_integrity(self):
+        """Verify final downstream SRA benchmark outputs exist and reflect Virtual-RC improvement."""
+        required = [
+            "results/site_response_error_summary.csv",
+            "results/site_response_error_summary.md",
+            "results/site_response_spectra_comparison.png",
+        ]
+        for path in required:
+            assert os.path.exists(path), f"Missing required site response artifact: {path}"
+
+        df_sum = pd.read_csv("results/site_response_error_summary.csv")
+        expected_levels = {
+            "PGA_rock = 0.10g",
+            "PGA_rock = 0.25g",
+            "PGA_rock = 0.40g",
+            "Overall (All Intensities)",
+        }
+        assert expected_levels.issubset(set(df_sum["Intensity_Level"].values))
+        overall = df_sum[df_sum["Intensity_Level"] == "Overall (All Intensities)"].iloc[0]
+        assert int(overall["N_Cases"]) == 54
+        assert overall["PGA_MAE_Reduction_pct"] > 0.0
+        assert overall["Sa_MAE_Reduction_pct"] > 0.0
+        assert overall["CQR_Sa_Coverage_pct"] >= 80.0
+
+
+
+
+
+
 
 

@@ -238,6 +238,46 @@ def load_clean_data(
     return extract_and_clean_italian_clays(raw_path=raw_fallback_path, output_path=data_path)
 
 
+def load_specimen_site_metadata(
+    raw_path: str = "data/external/Italian_Clays_Archive.xlsx"
+) -> pd.DataFrame:
+    """
+    Extract specimen-level geological site and borehole metadata from
+    Italian_Clays_Archive.xlsx without modifying the standardized modeling schema.
+
+    Returns a DataFrame indexed cleanly with one row per Specimen_ID containing:
+    ['Specimen_ID', 'Site', 'Borehole', 'LAT', 'LONG', 'Test_Type'].
+    """
+    if not os.path.exists(raw_path):
+        raise FileNotFoundError(f"Source archive not found at: {raw_path}")
+
+    raw_df = pd.read_excel(raw_path, sheet_name="Dataset", header=1).iloc[1:].copy()
+    meta_cols = ["No", "Site", "BH", "LAT", "LONG", "Test"]
+    available = [c for c in meta_cols if c in raw_df.columns]
+    raw_df[available] = raw_df[available].ffill()
+
+    raw_df["No_num"] = pd.to_numeric(raw_df["No"], errors="coerce")
+    raw_df = raw_df[raw_df["No_num"].notna()].copy()
+    raw_df["Specimen_ID"] = raw_df["No_num"].apply(lambda x: f"SPEC_{int(x):03d}")
+
+    if "Site" in raw_df.columns:
+        raw_df["Site"] = raw_df["Site"].astype(str).apply(lambda s: " ".join(s.split()))
+    else:
+        raw_df["Site"] = "Unknown"
+
+    raw_df["Borehole"] = raw_df["BH"].astype(str).str.strip() if "BH" in raw_df.columns else "Unknown"
+    raw_df["LAT"] = pd.to_numeric(raw_df["LAT"], errors="coerce") if "LAT" in raw_df.columns else np.nan
+    raw_df["LONG"] = pd.to_numeric(raw_df["LONG"], errors="coerce") if "LONG" in raw_df.columns else np.nan
+    raw_df["Test_Type"] = raw_df["Test"].astype(str).str.strip() if "Test" in raw_df.columns else "RC"
+
+    meta_df = (
+        raw_df[["Specimen_ID", "Site", "Borehole", "LAT", "LONG", "Test_Type"]]
+        .drop_duplicates(subset=["Specimen_ID"])
+        .reset_index(drop=True)
+    )
+    return meta_df
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Extract and clean Italian Clays Resonant Column archive.")
     parser.add_argument("--raw-path", type=str, default="data/external/Italian_Clays_Archive.xlsx",

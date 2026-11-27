@@ -4,18 +4,38 @@
 - **Total Measurement Points**: 2863
 - **Specimens Count**: 164
 - **GroupKFold Splits**: 5 (Grouped strictly by `Specimen_ID`)
-- **Conformal 95% Quantiles**: $\Delta(G/G_{\max}) = 0.0911$, $\Delta D = 2.78\%$
+- **Fixed Conformal 95% Quantiles**: $\Delta(G/G_{\max}) = 0.0911$, $\Delta D = 2.83\%$
+- **CQR (Scaled) 95% Calibration Factors**: $q_{G/G_{\max}} = 0.2196$, $q_D = 0.3175$
 
-### Cross-Validation Performance
+### Specimen-Grouped 5-Fold Cross-Validation Performance
 
-| Model | G_Gmax_R2 | G_Gmax_MAE | D_R2 | D_MAE_pct | G_Anchored_R2 | G_Anchored_MAE_MPa |
-| --- | --- | --- | --- | --- | --- | --- |
-| Simplified Baseline | 0.9365 | 0.0419 | 0.7657 | 1.4067 | 0.9805 | 4.0253 |
-| Exact Darendeli (2001) | 0.9365 | 0.0419 | 0.7609 | 1.408 | 0.9805 | 4.0253 |
-| CatBoost (Monotonic) | 0.9733 | 0.0215 | 0.8796 | 0.8495 | 0.9934 | 2.0266 |
-| LightGBM (Monotonic) | 0.9713 | 0.023 | 0.8712 | 0.8821 | 0.9924 | 2.2336 |
-| ExtraTrees (Isotonic) | 0.973 | 0.0216 | 0.8758 | 0.8578 | 0.9934 | 2.0181 |
-| Gaussian Process Regressor (GPR) | 0.9633 | 0.0259 | 0.834 | 1.016 | 0.9919 | 2.4206 |
-| MONO-PINN (PyTorch) | 0.9386 | 0.0358 | 0.8133 | 1.0647 | 0.9769 | 3.763 |
-| Physics-Constrained Ensemble | 0.9736 | 0.0214 | 0.8804 | 0.8422 | 0.9934 | 2.0257 |
+| Model | G_Gmax_R2 | G_Gmax_MAE | G_Gmax_a20 | D_R2 | D_MAE_pct | D_a20 | G_Anchored_R2 | G_Anchored_MAE_MPa | G_Anchored_a20 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Simplified Baseline | 0.9365 | 0.0419 | 0.913 | 0.7754 | 1.3899 | 0.3311 | 0.9805 | 4.0253 | 0.913 |
+| Ishibashi & Zhang (1993) | 0.7116 | 0.082 | 0.7614 | 0.3642 | 2.5089 | 0.0662 | 0.8701 | 9.28 | 0.7614 |
+| Zhang et al. (2005) - Quaternary | 0.9098 | 0.047 | 0.8596 | 0.7023 | 1.6309 | 0.1822 | 0.96 | 5.0682 | 0.8596 |
+| Zhang et al. (2005) - Tertiary | 0.8744 | 0.0584 | 0.8051 | 0.6383 | 1.653 | 0.3098 | 0.9848 | 4.639 | 0.8051 |
+| Exact Darendeli (2001) | 0.9365 | 0.0419 | 0.913 | 0.7688 | 1.399 | 0.3105 | 0.9805 | 4.0253 | 0.913 |
+| CatBoost (Monotonic) | 0.9733 | 0.0215 | 0.9483 | 0.8796 | 0.8627 | 0.6128 | 0.9934 | 2.0266 | 0.9483 |
+| LightGBM (Monotonic) | 0.9713 | 0.023 | 0.9462 | 0.8714 | 0.894 | 0.59 | 0.9924 | 2.2336 | 0.9462 |
+| ExtraTrees (Isotonic) | 0.973 | 0.0216 | 0.9514 | 0.8759 | 0.8703 | 0.6139 | 0.9934 | 2.0181 | 0.9514 |
+| Gaussian Process Regressor (GPR) | 0.9633 | 0.0259 | 0.9403 | 0.8348 | 1.0294 | 0.5368 | 0.9919 | 2.4206 | 0.9403 |
+| MONO-PINN (PyTorch) | 0.9386 | 0.0358 | 0.9043 | 0.814 | 1.079 | 0.4852 | 0.9769 | 3.763 | 0.9043 |
+| Physics-Constrained Ensemble | 0.9736 | 0.0214 | 0.9511 | 0.8805 | 0.8543 | 0.6143 | 0.9934 | 2.0257 | 0.9511 |
+
+### Leave-One-Site-Out (LOSO) Geological Site Generalization
+
+See `results/loso_vs_groupkfold_comparison.md` for full side-by-side results.
+
+| Model | CV_Protocol | G_Gmax_R2 | G_Gmax_MAE | G_Gmax_a20 | D_R2 | D_MAE_pct | D_a20 | G_Anchored_R2 | G_Anchored_MAE_MPa | G_Anchored_a20 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Simplified Baseline | LOSO (55 Sites) | 0.9365 | 0.0419 | 0.913 | 0.7754 | 1.3899 | 0.3311 | 0.9805 | 4.0253 | 0.913 |
+| Ishibashi & Zhang (1993) | LOSO (55 Sites) | 0.7116 | 0.082 | 0.7614 | 0.3642 | 2.5089 | 0.0662 | 0.8701 | 9.28 | 0.7614 |
+| Zhang et al. (2005) - Quaternary | LOSO (55 Sites) | 0.9098 | 0.047 | 0.8596 | 0.7023 | 1.6309 | 0.1822 | 0.96 | 5.0682 | 0.8596 |
+| Zhang et al. (2005) - Tertiary | LOSO (55 Sites) | 0.8744 | 0.0584 | 0.8051 | 0.6383 | 1.653 | 0.3098 | 0.9848 | 4.639 | 0.8051 |
+| Exact Darendeli (2001) | LOSO (55 Sites) | 0.9365 | 0.0419 | 0.913 | 0.7688 | 1.399 | 0.3105 | 0.9805 | 4.0253 | 0.913 |
+| CatBoost (Monotonic) | LOSO (55 Sites) | 0.9722 | 0.0224 | 0.9469 | 0.8569 | 0.94 | 0.5821 | 0.9922 | 2.1781 | 0.9469 |
+| LightGBM (Monotonic) | LOSO (55 Sites) | 0.9686 | 0.024 | 0.9403 | 0.8344 | 1.0233 | 0.5514 | 0.9914 | 2.3418 | 0.9403 |
+| ExtraTrees (Isotonic) | LOSO (55 Sites) | 0.9697 | 0.0234 | 0.9462 | 0.8517 | 0.9458 | 0.5806 | 0.9922 | 2.2241 | 0.9462 |
+| Physics-Constrained Ensemble | LOSO (55 Sites) | 0.9714 | 0.0227 | 0.948 | 0.854 | 0.9454 | 0.5713 | 0.9922 | 2.1909 | 0.948 |
 

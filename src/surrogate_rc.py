@@ -226,7 +226,8 @@ class CatBoostSurrogate:
             l2_leaf_reg=l2_leaf_reg,
             monotone_constraints=mc_gg,
             verbose=0,
-            random_seed=random_seed
+            random_seed=random_seed,
+            allow_writing_files=False
         )
         self.model_d = CatBoostRegressor(
             iterations=iterations,
@@ -235,7 +236,8 @@ class CatBoostSurrogate:
             l2_leaf_reg=l2_leaf_reg,
             monotone_constraints=mc_d,
             verbose=0,
-            random_seed=random_seed
+            random_seed=random_seed,
+            allow_writing_files=False
         )
 
     def fit(self, X: np.ndarray, y_res_gg: np.ndarray, y_res_d: np.ndarray):
@@ -574,3 +576,379 @@ class ConformalPredictor:
             "q_gg": self.q_gg,
             "q_d": self.q_d
         }
+
+
+class CatBoostQuantileSurrogate:
+    """
+    Heteroscedastic CatBoost Quantile Regressor predicting lower (alpha_low=0.025)
+    and upper (alpha_high=0.975) residual quantiles relative to Exact Darendeli (2001).
+
+    Applies specimen-wise isotonic projection to both reconstructed bounds
+    (with anchor_at_zero=False on G/Gmax bounds so small-strain uncertainty
+    remains unclipped from below) and enforces strict non-crossing (lower <= upper).
+    """
+
+    def __init__(
+        self,
+        alpha_low: float = 0.025,
+        alpha_high: float = 0.975,
+        iterations: int = 350,
+        learning_rate: float = 0.05,
+        depth: int = 4,
+        l2_leaf_reg: float = 5.0,
+        random_seed: int = 42
+    ):
+        self.alpha_low = alpha_low
+        self.alpha_high = alpha_high
+
+        common_params = dict(
+            iterations=iterations,
+            learning_rate=learning_rate,
+            depth=depth,
+            l2_leaf_reg=l2_leaf_reg,
+            verbose=0,
+            random_seed=random_seed,
+            allow_writing_files=False
+        )
+        self.model_gg_low = CatBoostRegressor(loss_function=f"Quantile:alpha={alpha_low}", **common_params)
+        self.model_gg_high = CatBoostRegressor(loss_function=f"Quantile:alpha={alpha_high}", **common_params)
+        self.model_d_low = CatBoostRegressor(loss_function=f"Quantile:alpha={alpha_low}", **common_params)
+        self.model_d_high = CatBoostRegressor(loss_function=f"Quantile:alpha={alpha_high}", **common_params)
+
+    def fit(
+        self,
+        X: np.ndarray,
+        y_res_gg: np.ndarray,
+        y_res_d: np.ndarray,
+        d_fit_mask: Optional[np.ndarray] = None
+    ) -> "CatBoostQuantileSurrogate":
+        self.model_gg_low.fit(X, y_res_gg)
+        self.model_gg_high.fit(X, y_res_gg)
+
+        if d_fit_mask is not None:
+            mask = np.asarray(d_fit_mask, dtype=bool)
+            X_d, y_d_fit = X[mask], y_res_d[mask]
+        else:
+            X_d, y_d_fit = X, y_res_d
+
+        self.model_d_low.fit(X_d, y_d_fit)
+        self.model_d_high.fit(X_d, y_d_fit)
+        return self
+
+    def predict(
+        self,
+        X: np.ndarray,
+        val_gg_dar: np.ndarray,
+        val_d_dar: np.ndarray,
+        strains: Optional[np.ndarray] = None,
+        specimen_ids: Optional[np.ndarray] = None,
+        apply_isotonic: bool = True
+    ) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        gg_lo_raw = np.clip(val_gg_dar + self.model_gg_low.predict(X), 0.01, 1.0)
+        gg_hi_raw = np.clip(val_gg_dar + self.model_gg_high.predict(X), 0.01, 1.0)
+        d_lo_raw = np.maximum(val_d_dar + self.model_d_low.predict(X), 0.0)
+        d_hi_raw = np.maximum(val_d_dar + self.model_d_high.predict(X), 0.0)
+
+        # Enforce non-crossing before specimen-wise isotonic projection
+        gg_lo = np.minimum(gg_lo_raw, gg_hi_raw)
+        gg_hi = np.maximum(gg_lo_raw, gg_hi_raw)
+        d_lo = np.minimum(d_lo_raw, d_hi_raw)
+        d_hi = np.maximum(d_lo_raw, d_hi_raw)
+
+        if apply_isotonic and specimen_ids is not None and strains is not None:
+            gg_lo = np.array(gg_lo, copy=True)
+            gg_hi = np.array(gg_hi, copy=True)
+            d_lo = np.array(d_lo, copy=True)
+            d_hi = np.array(d_hi, copy=True)
+            for spec in np.unique(specimen_ids):
+                idx = np.where(specimen_ids == spec)[0]
+                gg_lo[idx] = enforce_monotonicity(
+                    strains[idx], gg_lo[idx], direction="decreasing", anchor_at_zero=False
+                )
+                gg_hi[idx] = enforce_monotonicity(
+                    strains[idx], gg_hi[idx], direction="decreasing", anchor_at_zero=False
+                )
+                d_lo[idx] = enforce_monotonicity(strains[idx], d_lo[idx], direction="increasing")
+                d_hi[idx] = enforce_monotonicity(strains[idx], d_hi[idx], direction="increasing")
+
+            # Pointwise min/max of two monotonic curves preserves monotonicity and guarantees lo <= hi
+            gg_lo, gg_hi = np.minimum(gg_lo, gg_hi), np.maximum(gg_lo, gg_hi)
+            d_lo, d_hi = np.minimum(d_lo, d_hi), np.maximum(d_lo, d_hi)
+
+        return gg_lo, gg_hi, d_lo, d_hi
+
+
+class CQRPredictor:
+    """
+    Conformalized Quantile Regression (Romano et al., 2019) for strain-adaptive
+    heteroscedastic prediction intervals with guaranteed finite-sample coverage.
+
+    Supports:
+    - mode="scaled" (default): Normalizes conformity errors by the local quantile spread
+      w_i = max(q_high - q_low, eps), preserving tight small-strain trumpet intervals
+      while matching target conditional coverage at large nonlinear strains.
+    - mode="additive": Classic additive CQR score E_i = max(q_low - y, y - q_high).
+    """
+
+    def __init__(
+        self,
+        alpha: float = 0.05,
+        mode: str = "scaled",
+        min_width_gg: float = 1e-3,
+        min_width_d: float = 0.1
+    ):
+        mode_norm = mode.strip().lower()
+        if mode_norm not in ("scaled", "additive"):
+            raise ValueError(f"Unsupported CQR mode '{mode}'. Use 'scaled' or 'additive'.")
+        self.alpha = alpha
+        self.mode = mode_norm
+        self.min_width_gg = min_width_gg
+        self.min_width_d = min_width_d
+        self.q_gg: Optional[float] = None
+        self.q_d: Optional[float] = None
+
+    def calibrate(
+        self,
+        y_gg_true: np.ndarray,
+        gg_q_low: np.ndarray,
+        gg_q_high: np.ndarray,
+        y_d_true: np.ndarray,
+        d_q_low: np.ndarray,
+        d_q_high: np.ndarray
+    ) -> "CQRPredictor":
+        """Compute finite-sample conformal quantile corrections from OOF quantile bounds."""
+        y_gg_true = np.asarray(y_gg_true, dtype=float)
+        gg_lo = np.minimum(gg_q_low, gg_q_high)
+        gg_hi = np.maximum(gg_q_low, gg_q_high)
+        scores_gg = np.maximum(gg_lo - y_gg_true, y_gg_true - gg_hi)
+        if self.mode == "scaled":
+            w_gg = np.maximum(gg_hi - gg_lo, self.min_width_gg)
+            scores_gg = scores_gg / w_gg
+
+        n_gg = len(scores_gg)
+        q_level_gg = np.clip(np.ceil((n_gg + 1) * (1.0 - self.alpha)) / n_gg, 0.0, 1.0)
+        self.q_gg = float(np.quantile(scores_gg, q_level_gg))
+
+        y_d_true = np.asarray(y_d_true, dtype=float)
+        d_lo = np.minimum(d_q_low, d_q_high)
+        d_hi = np.maximum(d_q_low, d_q_high)
+        scores_d = np.maximum(d_lo - y_d_true, y_d_true - d_hi)
+        if self.mode == "scaled":
+            w_d = np.maximum(d_hi - d_lo, self.min_width_d)
+            scores_d = scores_d / w_d
+
+        n_d = len(scores_d)
+        q_level_d = np.clip(np.ceil((n_d + 1) * (1.0 - self.alpha)) / n_d, 0.0, 1.0)
+        self.q_d = float(np.quantile(scores_d, q_level_d))
+        return self
+
+    def predict_intervals(
+        self,
+        gg_q_low: np.ndarray,
+        gg_q_high: np.ndarray,
+        d_q_low: np.ndarray,
+        d_q_high: np.ndarray,
+        strains: Optional[np.ndarray] = None,
+        specimen_ids: Optional[np.ndarray] = None,
+        apply_isotonic: bool = True
+    ) -> Dict[str, np.ndarray]:
+        """Construct conformalized, physically bounded, monotonically projected intervals."""
+        if self.q_gg is None or self.q_d is None:
+            raise ValueError("CQRPredictor must be calibrated before predicting intervals.")
+
+        gg_lo = np.minimum(gg_q_low, gg_q_high)
+        gg_hi = np.maximum(gg_q_low, gg_q_high)
+        d_lo = np.minimum(d_q_low, d_q_high)
+        d_hi = np.maximum(d_q_low, d_q_high)
+
+        if self.mode == "scaled":
+            w_gg = np.maximum(gg_hi - gg_lo, self.min_width_gg)
+            w_d = np.maximum(d_hi - d_lo, self.min_width_d)
+            gg_lower = gg_lo - self.q_gg * w_gg
+            gg_upper = gg_hi + self.q_gg * w_gg
+            d_lower = d_lo - self.q_d * w_d
+            d_upper = d_hi + self.q_d * w_d
+        else:
+            gg_lower = gg_lo - self.q_gg
+            gg_upper = gg_hi + self.q_gg
+            d_lower = d_lo - self.q_d
+            d_upper = d_hi + self.q_d
+
+        gg_lower = np.clip(gg_lower, 0.01, 1.0)
+        gg_upper = np.clip(gg_upper, 0.01, 1.0)
+        d_lower = np.maximum(d_lower, 0.0)
+        d_upper = np.maximum(d_upper, 0.0)
+
+        gg_lower, gg_upper = np.minimum(gg_lower, gg_upper), np.maximum(gg_lower, gg_upper)
+        d_lower, d_upper = np.minimum(d_lower, d_upper), np.maximum(d_lower, d_upper)
+
+        if apply_isotonic and specimen_ids is not None and strains is not None:
+            gg_lower = np.array(gg_lower, copy=True)
+            gg_upper = np.array(gg_upper, copy=True)
+            d_lower = np.array(d_lower, copy=True)
+            d_upper = np.array(d_upper, copy=True)
+            for spec in np.unique(specimen_ids):
+                idx = np.where(specimen_ids == spec)[0]
+                gg_lower[idx] = enforce_monotonicity(
+                    strains[idx], gg_lower[idx], direction="decreasing", anchor_at_zero=False
+                )
+                gg_upper[idx] = enforce_monotonicity(
+                    strains[idx], gg_upper[idx], direction="decreasing", anchor_at_zero=False
+                )
+                d_lower[idx] = enforce_monotonicity(strains[idx], d_lower[idx], direction="increasing")
+                d_upper[idx] = enforce_monotonicity(strains[idx], d_upper[idx], direction="increasing")
+
+            gg_lower, gg_upper = np.minimum(gg_lower, gg_upper), np.maximum(gg_lower, gg_upper)
+            d_lower, d_upper = np.minimum(d_lower, d_upper), np.maximum(d_lower, d_upper)
+
+        return {
+            "gg_ci_lower": gg_lower,
+            "gg_ci_upper": gg_upper,
+            "d_ci_lower": d_lower,
+            "d_ci_upper": d_upper,
+            "q_gg": self.q_gg,
+            "q_d": self.q_d
+        }
+
+
+def compute_uq_metrics(
+    y_true: np.ndarray,
+    lower: np.ndarray,
+    upper: np.ndarray,
+    alpha: float = 0.05
+) -> Dict[str, float]:
+    """
+    Compute Empirical Coverage [%], Mean Prediction Interval Width (MPIW),
+    and Winkler Score for interval predictions at level (1 - alpha).
+    """
+    y_true = np.asarray(y_true, dtype=float)
+    lower = np.asarray(lower, dtype=float)
+    upper = np.asarray(upper, dtype=float)
+    if len(y_true) == 0:
+        return {"coverage_pct": 0.0, "mpiw": 0.0, "winkler_score": 0.0}
+
+    covered = (y_true >= lower) & (y_true <= upper)
+    width = np.maximum(upper - lower, 0.0)
+    penalty_low = (2.0 / alpha) * np.maximum(lower - y_true, 0.0)
+    penalty_high = (2.0 / alpha) * np.maximum(y_true - upper, 0.0)
+    winkler = width + penalty_low + penalty_high
+
+    return {
+        "coverage_pct": float(np.mean(covered) * 100.0),
+        "mpiw": float(np.mean(width)),
+        "winkler_score": float(np.mean(winkler))
+    }
+
+
+class BlackBoxCatBoostSurrogate:
+    """
+    Pure data-driven black-box CatBoost baseline predicting G/Gmax and D directly
+    from soil index and strain features WITHOUT Darendeli/Hardin physics priors
+    or residual decomposition (used for OOD extrapolation & physics auditing).
+    """
+
+    RAW_FEATURE_NAMES = [
+        "Density_Mg_m3",
+        "Void_Ratio",
+        "PI_pct",
+        "LL_pct",
+        "Water_Content_pct",
+        "OCR",
+        "log_confining",
+        "log_gamma",
+        "Fe_jamiolkowski",
+        "Fe_hardin",
+        "liquidity_index"
+    ]
+
+    def __init__(
+        self,
+        iterations: int = 350,
+        learning_rate: float = 0.06,
+        depth: int = 6,
+        l2_leaf_reg: float = 3.0,
+        random_seed: int = 42,
+        enforce_monotone_constraints: bool = True
+    ):
+        self.pa = 100.0
+        self.gamma_feature_idx = self.RAW_FEATURE_NAMES.index("log_gamma")
+        mc_gg = {self.gamma_feature_idx: -1} if enforce_monotone_constraints else None
+        mc_d = {self.gamma_feature_idx: 1} if enforce_monotone_constraints else None
+
+        self.model_gg = CatBoostRegressor(
+            iterations=iterations,
+            learning_rate=learning_rate,
+            depth=depth,
+            l2_leaf_reg=l2_leaf_reg,
+            monotone_constraints=mc_gg,
+            verbose=0,
+            random_seed=random_seed,
+            allow_writing_files=False
+        )
+        self.model_d = CatBoostRegressor(
+            iterations=iterations,
+            learning_rate=learning_rate,
+            depth=depth,
+            l2_leaf_reg=l2_leaf_reg,
+            monotone_constraints=mc_d,
+            verbose=0,
+            random_seed=random_seed,
+            allow_writing_files=False
+        )
+
+    def extract_raw_features(self, df: pd.DataFrame) -> np.ndarray:
+        """Extract strictly non-prior soil index, stress, and log-strain features."""
+        e = df["Void_Ratio"].values
+        pi = df["PI_pct"].values
+        ll = df["LL_pct"].values if "LL_pct" in df.columns else (pi + 20.0)
+        w = df["Water_Content_pct"].values if "Water_Content_pct" in df.columns else (e * 36.0).clip(10.0, 90.0)
+        ocr = df["OCR"].values if "OCR" in df.columns else np.ones(len(df))
+        s0 = df["Confining_Pressure_kPa"].values
+        gamma = df["Shear_Strain_pct"].values
+        density = df["Density_Mg_m3"].values
+
+        log_gamma = np.log10(np.maximum(gamma, 1e-6))
+        log_confining = np.log10(np.maximum(s0 / self.pa, 1e-3))
+        fe_jam = e ** (-1.3)
+        fe_hardin = (2.973 - e) ** 2 / (1.0 + e)
+        liquidity_index = (w - (ll - pi)) / np.maximum(pi, 1.0)
+
+        feat_dict = {
+            "Density_Mg_m3": density,
+            "Void_Ratio": e,
+            "PI_pct": pi,
+            "LL_pct": ll,
+            "Water_Content_pct": w,
+            "OCR": ocr,
+            "log_confining": log_confining,
+            "log_gamma": log_gamma,
+            "Fe_jamiolkowski": fe_jam,
+            "Fe_hardin": fe_hardin,
+            "liquidity_index": liquidity_index
+        }
+        return np.column_stack([feat_dict[c] for c in self.RAW_FEATURE_NAMES])
+
+    def fit(self, X_raw: np.ndarray, y_gg: np.ndarray, y_d: np.ndarray) -> "BlackBoxCatBoostSurrogate":
+        self.model_gg.fit(X_raw, y_gg)
+        self.model_d.fit(X_raw, y_d)
+        return self
+
+    def predict(
+        self,
+        X_raw: np.ndarray,
+        strains: Optional[np.ndarray] = None,
+        specimen_ids: Optional[np.ndarray] = None,
+        apply_isotonic: bool = True
+    ) -> Tuple[np.ndarray, np.ndarray]:
+        pred_gg = np.clip(self.model_gg.predict(X_raw), 0.01, 1.0)
+        pred_d = np.maximum(self.model_d.predict(X_raw), 0.0)
+
+        if apply_isotonic and specimen_ids is not None and strains is not None:
+            pred_gg = np.array(pred_gg, copy=True)
+            pred_d = np.array(pred_d, copy=True)
+            for spec in np.unique(specimen_ids):
+                idx = np.where(specimen_ids == spec)[0]
+                pred_gg[idx] = enforce_monotonicity(strains[idx], pred_gg[idx], direction="decreasing")
+                pred_d[idx] = enforce_monotonicity(strains[idx], pred_d[idx], direction="increasing")
+
+        return pred_gg, pred_d

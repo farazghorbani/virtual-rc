@@ -1,0 +1,5 @@
+Architecture,Coupling,D_R2,D_MAE_pct,D_a20,Small_D_MAE_pct,Medium_D_MAE_pct,Large_D_MAE_pct
+CatBoost (Monotonic),Uncoupled (Baseline),0.8796,0.8627,0.6128,0.5946,0.5851,1.2443
+CatBoost (Monotonic),Coupled G -> D (OOF),0.8779,0.8696,0.6008,0.6043,0.5916,1.2499
+Physics-Constrained Ensemble,Uncoupled (Baseline),0.8805,0.8543,0.6143,0.5852,0.5808,1.2329
+Physics-Constrained Ensemble,Coupled G -> D (OOF),0.8786,0.8624,0.612,0.5854,0.5887,1.2454

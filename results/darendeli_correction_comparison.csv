@@ -1,5 +1,5 @@
 Model,G_Gmax_R2,G_Gmax_MAE,D_R2,D_MAE_pct,G_Gmax_MAE_Reduction_pct,D_MAE_Reduction_pct
-Simplified Baseline,0.9365,0.0419,0.7657,1.4067,0.0,0.0
-Exact Darendeli (2001),0.9365,0.0419,0.7609,1.408,0.0,0.0
-Physics-Constrained Ensemble (Previous Simplified Prior),0.974,0.0213,0.8791,0.8477,49.16,39.79
-Physics-Constrained Ensemble (Exact Darendeli 2001 Prior),0.9736,0.0214,0.8804,0.8422,48.93,40.18
+Simplified Baseline,0.9365,0.0419,0.7754,1.3899,0.0,0.0
+Exact Darendeli (2001),0.9365,0.0419,0.7688,1.399,0.0,0.0
+Physics-Constrained Ensemble (Previous Simplified Prior),0.974,0.0213,0.8791,0.8477,49.16,39.41
+Physics-Constrained Ensemble (Exact Darendeli 2001 Prior),0.9736,0.0214,0.8805,0.8543,48.93,38.93
