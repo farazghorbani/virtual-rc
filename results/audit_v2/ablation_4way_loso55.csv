@@ -1,0 +1,10 @@
+Arm_Key,Arm_Label,Target_Mode,Feature_Set,N_Features,Model,G_Gmax_R2,G_Gmax_MAE,G_Gmax_RMSE,G_Gmax_a20,D_R2,D_MAE_pct,D_RMSE_pct,D_Bias_pct,D_a20,G_Anchored_R2,G_Anchored_MAE_MPa,G_Anchored_a20,Site_Mean_G_Gmax_MAE,Site_Median_G_Gmax_MAE,Site_Mean_D_MAE_pct,Site_Median_D_MAE_pct
+darendeli,Exact Darendeli (2001),analytical,darendeli_4param,4,Exact Darendeli (2001),0.9365,0.0419,0.0629,0.913,0.7688,1.399,1.8531,-0.8256,0.3105,0.9805,4.0253,0.913,0.0414,0.037,1.4282,1.2865
+direct_base,(A) Direct + Base Features (8),direct,base_8,8,CatBoost (Monotonic),0.973,0.026,0.041,0.9501,0.8529,0.9618,1.4781,-0.0217,0.5705,0.9928,2.5194,0.9501,0.0281,0.0235,0.968,0.751
+direct_base,(A) Direct + Base Features (8),direct,base_8,8,Physics-Constrained Ensemble,0.9739,0.0232,0.0403,0.9501,0.8574,0.9459,1.4554,0.0117,0.5776,0.9926,2.2637,0.9501,0.0259,0.0207,0.954,0.7493
+direct_phys,(B) Direct + Physical Features (17),direct,phys_17,17,CatBoost (Monotonic),0.9707,0.0269,0.0427,0.9462,0.8517,0.9562,1.4843,0.0187,0.575,0.9924,2.5708,0.9462,0.0286,0.0235,0.9526,0.7475
+direct_phys,(B) Direct + Physical Features (17),direct,phys_17,17,Physics-Constrained Ensemble,0.9718,0.0239,0.0419,0.9462,0.8548,0.9442,1.4684,0.0395,0.5709,0.9924,2.307,0.9462,0.0261,0.021,0.941,0.7767
+res_base,(C) Darendeli Residual + Base Features (8),residual,base_8,8,CatBoost (Monotonic),0.968,0.0248,0.0447,0.9455,0.8116,1.1141,1.6729,0.0513,0.4848,0.9926,2.3122,0.9455,0.0263,0.0207,1.1484,0.9684
+res_base,(C) Darendeli Residual + Base Features (8),residual,base_8,8,Physics-Constrained Ensemble,0.969,0.0241,0.0439,0.9473,0.8343,1.0235,1.5689,0.0611,0.5365,0.9925,2.2716,0.9473,0.0256,0.0219,1.0311,0.8615
+res_phys,(D) Darendeli Residual + Physical Features (17),residual,phys_17,17,CatBoost (Monotonic),0.9722,0.0224,0.0416,0.9469,0.8569,0.94,1.4579,0.038,0.5821,0.9922,2.1781,0.9469,0.0244,0.0202,0.9416,0.7527
+res_phys,(D) Darendeli Residual + Physical Features (17),residual,phys_17,17,Physics-Constrained Ensemble,0.9714,0.0227,0.0422,0.948,0.854,0.9454,1.4727,0.058,0.5713,0.9922,2.1909,0.948,0.0249,0.0204,0.9483,0.7928

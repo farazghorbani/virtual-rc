@@ -238,6 +238,35 @@ def load_clean_data(
     return extract_and_clean_italian_clays(raw_path=raw_fallback_path, output_path=data_path)
 
 
+def recompute_gmax_definition(
+    df: pd.DataFrame,
+    definition: str = "first3_max"
+) -> pd.DataFrame:
+    """
+    Recompute specimen-level Gmax_MPa and G_Gmax under an explicit definition:
+    - 'first3_max': max Shear_Modulus_MPa among the first 3 strain-ordered readings
+      (current data_loader.py convention).
+    - 'first_valid_reading': Shear_Modulus_MPa at the smallest valid strain reading
+      per specimen (strain-ordered iloc[0]).
+    """
+    def_norm = definition.strip().lower()
+    if def_norm not in ("first3_max", "first_valid_reading"):
+        raise ValueError(
+            f"Unsupported Gmax definition '{definition}'. Use 'first3_max' or 'first_valid_reading'."
+        )
+
+    out = df.sort_values(by=["Specimen_ID", "Shear_Strain_pct"]).reset_index(drop=True).copy()
+    if def_norm == "first3_max":
+        out["Gmax_MPa"] = out.groupby("Specimen_ID")["Shear_Modulus_MPa"].transform(
+            lambda s: s.iloc[:min(3, len(s))].max()
+        )
+    else:
+        out["Gmax_MPa"] = out.groupby("Specimen_ID")["Shear_Modulus_MPa"].transform("first")
+
+    out["G_Gmax"] = np.clip(out["Shear_Modulus_MPa"] / out["Gmax_MPa"], 0.01, 1.0)
+    return out
+
+
 def load_specimen_site_metadata(
     raw_path: str = "data/external/Italian_Clays_Archive.xlsx"
 ) -> pd.DataFrame:

@@ -1,0 +1,49 @@
+Gmax_Definition,CV_Protocol,Model,G_Gmax_R2,G_Gmax_MAE,G_Gmax_RMSE,G_Gmax_a20,D_R2,D_MAE_pct,D_RMSE_pct,D_Bias_pct,D_a20,G_Anchored_R2,G_Anchored_MAE_MPa,G_Anchored_a20
+first3_max,"GroupKFold (5 Folds, Specimen_ID)",Simplified Baseline,0.9365,0.0419,0.0629,0.913,0.7754,1.3899,1.8264,-0.7597,0.3311,0.9805,4.0253,0.913
+first3_max,"GroupKFold (5 Folds, Specimen_ID)",Ishibashi & Zhang (1993),0.7116,0.082,0.1341,0.7614,0.3642,2.5089,3.0733,-2.4192,0.0662,0.8701,9.28,0.7614
+first3_max,"GroupKFold (5 Folds, Specimen_ID)",Zhang et al. (2005) - Quaternary,0.9098,0.047,0.075,0.8596,0.7023,1.6309,2.1031,-1.411,0.1822,0.96,5.0682,0.8596
+first3_max,"GroupKFold (5 Folds, Specimen_ID)",Zhang et al. (2005) - Tertiary,0.8744,0.0584,0.0885,0.8051,0.6383,1.653,2.318,0.0369,0.3098,0.9848,4.639,0.8051
+first3_max,"GroupKFold (5 Folds, Specimen_ID)",Exact Darendeli (2001),0.9365,0.0419,0.0629,0.913,0.7688,1.399,1.8531,-0.8256,0.3105,0.9805,4.0253,0.913
+first3_max,"GroupKFold (5 Folds, Specimen_ID)",Direct Black-Box CatBoost (11 Raw),0.9726,0.0259,0.0413,0.9525,0.87,0.9028,1.3899,-0.0934,0.5784,0.9935,2.4236,0.9525
+first3_max,"GroupKFold (5 Folds, Specimen_ID)",Direct + Phys CatBoost (17 Feat),0.9723,0.0263,0.0416,0.9514,0.8729,0.8764,1.3739,-0.0789,0.6087,0.9931,2.4694,0.9514
+first3_max,"GroupKFold (5 Folds, Specimen_ID)",Direct + Phys Ensemble (17 Feat),0.9745,0.0227,0.0399,0.9567,0.8769,0.8634,1.3521,-0.0469,0.6113,0.9933,2.1576,0.9567
+first3_max,"GroupKFold (5 Folds, Specimen_ID)",Virtual-RC CatBoost (Residual + Phys),0.9733,0.0215,0.0408,0.9483,0.8796,0.8627,1.3373,-0.0261,0.6128,0.9934,2.0266,0.9483
+first3_max,"GroupKFold (5 Folds, Specimen_ID)",Virtual-RC LightGBM (Residual + Phys),0.9713,0.023,0.0423,0.9462,0.8714,0.894,1.3824,-0.0555,0.59,0.9924,2.2336,0.9462
+first3_max,"GroupKFold (5 Folds, Specimen_ID)",Virtual-RC ExtraTrees (Residual + Phys),0.973,0.0216,0.041,0.9525,0.8759,0.8703,1.3576,0.0037,0.6139,0.9934,2.0109,0.9525
+first3_max,"GroupKFold (5 Folds, Specimen_ID)",Virtual-RC Physics Ensemble (Residual + Phys),0.9736,0.0214,0.0405,0.9504,0.8805,0.8543,1.3324,-0.023,0.6143,0.9934,2.023,0.9504
+first3_max,LOSO (55 Sites),Simplified Baseline,0.9365,0.0419,0.0629,0.913,0.7754,1.3899,1.8264,-0.7597,0.3311,0.9805,4.0253,0.913
+first3_max,LOSO (55 Sites),Ishibashi & Zhang (1993),0.7116,0.082,0.1341,0.7614,0.3642,2.5089,3.0733,-2.4192,0.0662,0.8701,9.28,0.7614
+first3_max,LOSO (55 Sites),Zhang et al. (2005) - Quaternary,0.9098,0.047,0.075,0.8596,0.7023,1.6309,2.1031,-1.411,0.1822,0.96,5.0682,0.8596
+first3_max,LOSO (55 Sites),Zhang et al. (2005) - Tertiary,0.8744,0.0584,0.0885,0.8051,0.6383,1.653,2.318,0.0369,0.3098,0.9848,4.639,0.8051
+first3_max,LOSO (55 Sites),Exact Darendeli (2001),0.9365,0.0419,0.0629,0.913,0.7688,1.399,1.8531,-0.8256,0.3105,0.9805,4.0253,0.913
+first3_max,LOSO (55 Sites),Direct Black-Box CatBoost (11 Raw),0.9703,0.0269,0.043,0.9448,0.853,0.9673,1.4777,-0.0364,0.5615,0.9925,2.5789,0.9448
+first3_max,LOSO (55 Sites),Direct + Phys CatBoost (17 Feat),0.9707,0.0269,0.0427,0.9462,0.8517,0.9562,1.4843,0.0187,0.575,0.9924,2.5708,0.9462
+first3_max,LOSO (55 Sites),Direct + Phys Ensemble (17 Feat),0.9718,0.0239,0.0419,0.9455,0.8548,0.9442,1.4684,0.0395,0.5709,0.9924,2.308,0.9455
+first3_max,LOSO (55 Sites),Virtual-RC CatBoost (Residual + Phys),0.9722,0.0224,0.0416,0.9469,0.8569,0.94,1.4579,0.038,0.5821,0.9922,2.1781,0.9469
+first3_max,LOSO (55 Sites),Virtual-RC LightGBM (Residual + Phys),0.9686,0.024,0.0443,0.9403,0.8344,1.0233,1.5683,0.0685,0.5514,0.9914,2.3418,0.9403
+first3_max,LOSO (55 Sites),Virtual-RC ExtraTrees (Residual + Phys),0.9701,0.0232,0.0432,0.9448,0.8517,0.9458,1.4841,0.0733,0.5806,0.9922,2.2018,0.9448
+first3_max,LOSO (55 Sites),Virtual-RC Physics Ensemble (Residual + Phys),0.9715,0.0226,0.0421,0.9473,0.854,0.9454,1.4727,0.058,0.5713,0.9922,2.1818,0.9473
+first_valid_reading,"GroupKFold (5 Folds, Specimen_ID)",Simplified Baseline,0.9364,0.0421,0.063,0.9134,0.7754,1.3899,1.8264,-0.7597,0.3311,0.9805,4.0436,0.9134
+first_valid_reading,"GroupKFold (5 Folds, Specimen_ID)",Ishibashi & Zhang (1993),0.7125,0.0817,0.1339,0.7611,0.3642,2.5089,3.0733,-2.4192,0.0662,0.8705,9.2526,0.7611
+first_valid_reading,"GroupKFold (5 Folds, Specimen_ID)",Zhang et al. (2005) - Quaternary,0.91,0.0471,0.0749,0.8596,0.7023,1.6309,2.1031,-1.411,0.1822,0.9602,5.0785,0.8596
+first_valid_reading,"GroupKFold (5 Folds, Specimen_ID)",Zhang et al. (2005) - Tertiary,0.874,0.0586,0.0887,0.8051,0.6383,1.653,2.318,0.0369,0.3098,0.9847,4.6639,0.8051
+first_valid_reading,"GroupKFold (5 Folds, Specimen_ID)",Exact Darendeli (2001),0.9364,0.0421,0.063,0.9134,0.7688,1.399,1.8531,-0.8256,0.3105,0.9805,4.0436,0.9134
+first_valid_reading,"GroupKFold (5 Folds, Specimen_ID)",Direct Black-Box CatBoost (11 Raw),0.9722,0.0259,0.0416,0.9518,0.87,0.9028,1.3899,-0.0934,0.5784,0.9935,2.4249,0.9518
+first_valid_reading,"GroupKFold (5 Folds, Specimen_ID)",Direct + Phys CatBoost (17 Feat),0.9721,0.0262,0.0417,0.9542,0.8729,0.8764,1.3739,-0.0789,0.6087,0.993,2.4708,0.9542
+first_valid_reading,"GroupKFold (5 Folds, Specimen_ID)",Direct + Phys Ensemble (17 Feat),0.9744,0.0226,0.0399,0.9574,0.8769,0.8634,1.3521,-0.0469,0.6113,0.9933,2.1608,0.9574
+first_valid_reading,"GroupKFold (5 Folds, Specimen_ID)",Virtual-RC CatBoost (Residual + Phys),0.9746,0.0209,0.0398,0.9508,0.8796,0.8627,1.3373,-0.0261,0.6128,0.9931,2.013,0.9508
+first_valid_reading,"GroupKFold (5 Folds, Specimen_ID)",Virtual-RC LightGBM (Residual + Phys),0.972,0.0226,0.0418,0.9448,0.8714,0.894,1.3824,-0.0555,0.59,0.9923,2.2043,0.9448
+first_valid_reading,"GroupKFold (5 Folds, Specimen_ID)",Virtual-RC ExtraTrees (Residual + Phys),0.9728,0.0215,0.0412,0.949,0.8759,0.8703,1.3576,0.0037,0.6139,0.9933,2.0187,0.949
+first_valid_reading,"GroupKFold (5 Folds, Specimen_ID)",Virtual-RC Physics Ensemble (Residual + Phys),0.9743,0.0211,0.0401,0.9514,0.8805,0.8543,1.3324,-0.023,0.6143,0.9932,2.0136,0.9514
+first_valid_reading,LOSO (55 Sites),Simplified Baseline,0.9364,0.0421,0.063,0.9134,0.7754,1.3899,1.8264,-0.7597,0.3311,0.9805,4.0436,0.9134
+first_valid_reading,LOSO (55 Sites),Ishibashi & Zhang (1993),0.7125,0.0817,0.1339,0.7611,0.3642,2.5089,3.0733,-2.4192,0.0662,0.8705,9.2526,0.7611
+first_valid_reading,LOSO (55 Sites),Zhang et al. (2005) - Quaternary,0.91,0.0471,0.0749,0.8596,0.7023,1.6309,2.1031,-1.411,0.1822,0.9602,5.0785,0.8596
+first_valid_reading,LOSO (55 Sites),Zhang et al. (2005) - Tertiary,0.874,0.0586,0.0887,0.8051,0.6383,1.653,2.318,0.0369,0.3098,0.9847,4.6639,0.8051
+first_valid_reading,LOSO (55 Sites),Exact Darendeli (2001),0.9364,0.0421,0.063,0.9134,0.7688,1.399,1.8531,-0.8256,0.3105,0.9805,4.0436,0.9134
+first_valid_reading,LOSO (55 Sites),Direct Black-Box CatBoost (11 Raw),0.9707,0.0267,0.0427,0.9424,0.853,0.9673,1.4777,-0.0364,0.5615,0.9926,2.5569,0.9424
+first_valid_reading,LOSO (55 Sites),Direct + Phys CatBoost (17 Feat),0.9712,0.0266,0.0424,0.9441,0.8517,0.9562,1.4843,0.0187,0.575,0.9925,2.5569,0.9441
+first_valid_reading,LOSO (55 Sites),Direct + Phys Ensemble (17 Feat),0.9719,0.0239,0.0418,0.9445,0.8548,0.9442,1.4684,0.0395,0.5709,0.9924,2.3088,0.9445
+first_valid_reading,LOSO (55 Sites),Virtual-RC CatBoost (Residual + Phys),0.9721,0.0221,0.0417,0.9462,0.8569,0.94,1.4579,0.038,0.5821,0.9923,2.144,0.9462
+first_valid_reading,LOSO (55 Sites),Virtual-RC LightGBM (Residual + Phys),0.9696,0.0237,0.0436,0.9431,0.8344,1.0233,1.5683,0.0685,0.5514,0.9917,2.3151,0.9431
+first_valid_reading,LOSO (55 Sites),Virtual-RC ExtraTrees (Residual + Phys),0.9697,0.0233,0.0435,0.9441,0.8517,0.9458,1.4841,0.0733,0.5806,0.9921,2.2308,0.9441
+first_valid_reading,LOSO (55 Sites),Virtual-RC Physics Ensemble (Residual + Phys),0.9716,0.0225,0.0421,0.9469,0.854,0.9454,1.4727,0.058,0.5713,0.9923,2.1712,0.9469

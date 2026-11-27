@@ -1,0 +1,21 @@
+Model,Comparison,Arm_A,Arm_B,N_Sites,G_Gmax_Wins_A,G_Gmax_Ties,G_Gmax_WinRate_A_pct,D_Wins_A,D_Ties,D_WinRate_A_pct
+CatBoost (Monotonic),Full Virtual-RC (D) vs Direct Base (A),res_phys,direct_base,55,44,0,80.0,30,0,54.55
+CatBoost (Monotonic),Residual Learning w/ Phys (D vs B),res_phys,direct_phys,55,48,0,87.27,25,0,45.45
+CatBoost (Monotonic),Adding Phys Features w/ Residual (D vs C),res_phys,res_base,55,34,0,61.82,45,0,81.82
+CatBoost (Monotonic),Adding Phys Features w/ Direct (B vs A),direct_phys,direct_base,55,23,0,41.82,33,0,60.0
+CatBoost (Monotonic),Residual Learning w/ Base (C vs A),res_base,direct_base,55,35,0,63.64,17,0,30.91
+CatBoost (Monotonic),Residual Base (C) vs Direct Phys (B),res_base,direct_phys,55,39,0,70.91,14,0,25.45
+CatBoost (Monotonic),Full Virtual-RC (D) vs Exact Darendeli,res_phys,darendeli,55,48,0,87.27,50,0,90.91
+CatBoost (Monotonic),Direct Phys (B) vs Exact Darendeli,direct_phys,darendeli,55,48,0,87.27,50,0,90.91
+CatBoost (Monotonic),Residual Base (C) vs Exact Darendeli,res_base,darendeli,55,49,0,89.09,43,0,78.18
+CatBoost (Monotonic),Direct Base (A) vs Exact Darendeli,direct_base,darendeli,55,46,0,83.64,48,0,87.27
+Physics-Constrained Ensemble,Full Virtual-RC (D) vs Direct Base (A),res_phys,direct_base,55,32,0,58.18,30,0,54.55
+Physics-Constrained Ensemble,Residual Learning w/ Phys (D vs B),res_phys,direct_phys,55,38,0,69.09,26,0,47.27
+Physics-Constrained Ensemble,Adding Phys Features w/ Residual (D vs C),res_phys,res_base,55,34,0,61.82,38,0,69.09
+Physics-Constrained Ensemble,Adding Phys Features w/ Direct (B vs A),direct_phys,direct_base,55,26,0,47.27,28,0,50.91
+Physics-Constrained Ensemble,Residual Learning w/ Base (C vs A),res_base,direct_base,55,29,0,52.73,21,0,38.18
+Physics-Constrained Ensemble,Residual Base (C) vs Direct Phys (B),res_base,direct_phys,55,29,0,52.73,19,0,34.55
+Physics-Constrained Ensemble,Full Virtual-RC (D) vs Exact Darendeli,res_phys,darendeli,55,48,0,87.27,50,0,90.91
+Physics-Constrained Ensemble,Direct Phys (B) vs Exact Darendeli,direct_phys,darendeli,55,48,0,87.27,50,0,90.91
+Physics-Constrained Ensemble,Residual Base (C) vs Exact Darendeli,res_base,darendeli,55,49,0,89.09,48,0,87.27
+Physics-Constrained Ensemble,Direct Base (A) vs Exact Darendeli,direct_base,darendeli,55,49,0,89.09,48,0,87.27

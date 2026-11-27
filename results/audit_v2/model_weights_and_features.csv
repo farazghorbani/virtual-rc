@@ -1,0 +1,14 @@
+Component,Parameter,Value
+FeatureEngineer,Total_Features,17
+FeatureEngineer,Feature_List,"Density_Mg_m3, Void_Ratio, PI_pct, LL_pct, Water_Content_pct, OCR, log_confining, log_gamma, norm_strain, Fe_jamiolkowski, Fe_hardin, liquidity_index, G_Gmax_darendeli, D_darendeli, gamma_r_darendeli, G_Gmax_hd, D_hd"
+Base_Features,Total_Features,8
+Base_Features,Feature_List,"Density_Mg_m3, Void_Ratio, PI_pct, LL_pct, Water_Content_pct, OCR, log_confining, log_gamma"
+BlackBoxCatBoostSurrogate,Total_Features,11
+PhysicsEnsembleSurrogate,Weight_CatBoost,0.4
+PhysicsEnsembleSurrogate,Weight_ExtraTrees,0.35
+PhysicsEnsembleSurrogate,Weight_LightGBM,0.25
+CatBoostSurrogate,Hyperparameters,"iterations=350, lr=0.06, depth=6, l2_leaf_reg=3.0, seed=42, monotone_constraints={log_gamma: -1/+1}"
+LightGBMSurrogate,Hyperparameters,"n_estimators=250, lr=0.06, max_depth=6, num_leaves=31, min_child_samples=15, reg_lambda=1.0, seed=42"
+ExtraTreesSurrogate,Hyperparameters,"n_estimators=200, max_depth=14, min_samples_split=4, seed=42"
+CatBoostQuantileSurrogate,Hyperparameters,"alpha=(0.025, 0.975), iterations=350, lr=0.05, depth=4, l2_leaf_reg=5.0, seed=42"
+DarendeliModel,Defaults,"pa=100.0 kPa, frequency_hz=1.0 Hz, cycles_N=10.0, a=0.9190"

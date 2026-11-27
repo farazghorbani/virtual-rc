@@ -1,0 +1,16 @@
+Frequency_Config,Model,Overall_D_R2,Overall_D_MAE_pct,Overall_D_Bias_pct,Overall_D_a20,Low_D_MAE_pct,Low_D_Bias_pct,High_D_MAE_pct,High_D_Bias_pct
+f = 1.0 Hz (Default Strata/Darendeli),Exact Darendeli Baseline,0.7688,1.399,-0.8256,0.3105,1.4292,-1.425,1.5639,-0.2351
+f = 1.0 Hz (Default Strata/Darendeli),Virtual-RC CatBoost (Measured-Only D),0.8551,0.9455,0.0506,0.5743,0.6443,-0.0079,1.3536,0.1143
+f = 1.0 Hz (Default Strata/Darendeli),Virtual-RC Ensemble (Measured-Only D),0.8538,0.9438,0.0602,0.5765,0.6497,0.0017,1.347,0.1194
+f = 20.0 Hz (Global Optimal Darendeli MAE),Exact Darendeli Baseline,0.8048,1.162,-0.0034,0.4557,0.8248,-0.6353,1.6595,0.6009
+f = 20.0 Hz (Global Optimal Darendeli MAE),Virtual-RC CatBoost (Measured-Only D),0.8575,0.9355,0.0431,0.5746,0.6337,-0.0277,1.3445,0.1169
+f = 20.0 Hz (Global Optimal Darendeli MAE),Virtual-RC Ensemble (Measured-Only D),0.854,0.9386,0.0454,0.5788,0.6358,-0.0199,1.3547,0.1075
+f = 50.0 Hz (Typical RC Resonant Freq),Exact Darendeli Baseline,0.7969,1.1828,0.248,0.465,0.7318,-0.3937,1.7571,0.8567
+f = 50.0 Hz (Typical RC Resonant Freq),Virtual-RC CatBoost (Measured-Only D),0.8586,0.9329,0.0366,0.5806,0.6313,-0.0289,1.3445,0.1005
+f = 50.0 Hz (Typical RC Resonant Freq),Virtual-RC Ensemble (Measured-Only D),0.8544,0.941,0.0443,0.5754,0.6406,-0.0188,1.3523,0.1033
+f = 80.0 Hz (High Stiffness RC Freq),Exact Darendeli Baseline,0.7894,1.2075,0.377,0.4605,0.7026,-0.2698,1.8161,0.9878
+f = 80.0 Hz (High Stiffness RC Freq),Virtual-RC CatBoost (Measured-Only D),0.8591,0.9372,0.0293,0.5784,0.6532,-0.0317,1.3329,0.0947
+f = 80.0 Hz (High Stiffness RC Freq),Virtual-RC Ensemble (Measured-Only D),0.8551,0.9392,0.04,0.5821,0.6463,-0.0251,1.3463,0.1022
+"Test-Aware (CTSRC=1 Hz, RC=50 Hz)",Exact Darendeli Baseline,0.8059,1.1504,0.0005,0.4635,0.8095,-0.6102,1.6456,0.5988
+"Test-Aware (CTSRC=1 Hz, RC=50 Hz)",Virtual-RC CatBoost (Measured-Only D),0.8534,0.9731,0.0492,0.5559,0.644,-0.0109,1.4016,0.1086
+"Test-Aware (CTSRC=1 Hz, RC=50 Hz)",Virtual-RC Ensemble (Measured-Only D),0.8533,0.9571,0.0591,0.5615,0.6372,0.0005,1.3877,0.1198

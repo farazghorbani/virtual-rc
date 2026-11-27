@@ -240,9 +240,19 @@ class CatBoostSurrogate:
             allow_writing_files=False
         )
 
-    def fit(self, X: np.ndarray, y_res_gg: np.ndarray, y_res_d: np.ndarray):
+    def fit(
+        self,
+        X: np.ndarray,
+        y_res_gg: np.ndarray,
+        y_res_d: np.ndarray,
+        d_fit_mask: Optional[np.ndarray] = None
+    ):
         self.model_gg.fit(X, y_res_gg)
-        self.model_d.fit(X, y_res_d)
+        if d_fit_mask is not None:
+            mask = np.asarray(d_fit_mask, dtype=bool)
+            self.model_d.fit(X[mask], y_res_d[mask])
+        else:
+            self.model_d.fit(X, y_res_d)
         return self
 
     def predict(
@@ -317,9 +327,19 @@ class LightGBMSurrogate:
             verbose=-1
         )
 
-    def fit(self, X: np.ndarray, y_res_gg: np.ndarray, y_res_d: np.ndarray):
+    def fit(
+        self,
+        X: np.ndarray,
+        y_res_gg: np.ndarray,
+        y_res_d: np.ndarray,
+        d_fit_mask: Optional[np.ndarray] = None
+    ):
         self.model_gg.fit(X, y_res_gg)
-        self.model_d.fit(X, y_res_d)
+        if d_fit_mask is not None:
+            mask = np.asarray(d_fit_mask, dtype=bool)
+            self.model_d.fit(X[mask], y_res_d[mask])
+        else:
+            self.model_d.fit(X, y_res_d)
         return self
 
     def predict(
@@ -374,9 +394,19 @@ class ExtraTreesSurrogate:
             n_jobs=-1
         )
 
-    def fit(self, X: np.ndarray, y_res_gg: np.ndarray, y_res_d: np.ndarray):
+    def fit(
+        self,
+        X: np.ndarray,
+        y_res_gg: np.ndarray,
+        y_res_d: np.ndarray,
+        d_fit_mask: Optional[np.ndarray] = None
+    ):
         self.model_gg.fit(X, y_res_gg)
-        self.model_d.fit(X, y_res_d)
+        if d_fit_mask is not None:
+            mask = np.asarray(d_fit_mask, dtype=bool)
+            self.model_d.fit(X[mask], y_res_d[mask])
+        else:
+            self.model_d.fit(X, y_res_d)
         return self
 
     def predict(
@@ -490,10 +520,16 @@ class PhysicsEnsembleSurrogate:
         self.lgb = LightGBMSurrogate(n_estimators=250, learning_rate=0.06, max_depth=6, gamma_feature_idx=gamma_feature_idx, n_features=n_features, random_state=random_state)
         self.et = ExtraTreesSurrogate(n_estimators=200, max_depth=14, min_samples_split=4, random_state=random_state)
 
-    def fit(self, X: np.ndarray, y_res_gg: np.ndarray, y_res_d: np.ndarray):
-        self.cb.fit(X, y_res_gg, y_res_d)
-        self.lgb.fit(X, y_res_gg, y_res_d)
-        self.et.fit(X, y_res_gg, y_res_d)
+    def fit(
+        self,
+        X: np.ndarray,
+        y_res_gg: np.ndarray,
+        y_res_d: np.ndarray,
+        d_fit_mask: Optional[np.ndarray] = None
+    ):
+        self.cb.fit(X, y_res_gg, y_res_d, d_fit_mask=d_fit_mask)
+        self.lgb.fit(X, y_res_gg, y_res_d, d_fit_mask=d_fit_mask)
+        self.et.fit(X, y_res_gg, y_res_d, d_fit_mask=d_fit_mask)
         return self
 
     def predict(

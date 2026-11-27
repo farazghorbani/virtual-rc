@@ -1,0 +1,98 @@
+{
+  "timestamp_utc": "2026-11-27T20:08:30.423518+00:00",
+  "git_commit": "e96f8fc77ddd428d8908942486e2ddc0449a7add",
+  "git_dirty": true,
+  "python_version": "3.13.5 (tags/v3.13.5:6cb20a2, Jun 11 2025, 16:15:46) [MSC v.1943 64 bit (AMD64)]",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+  "raw_archive_path": "data/external/Italian_Clays_Archive.xlsx",
+  "dataset_summary": {
+    "n_points": 2863,
+    "n_d_measured": 2673,
+    "n_d_backfilled": 190,
+    "n_specimens": 164,
+    "n_sites": 55,
+    "uscs_specimen_counts": {
+      "CL": 101,
+      "CH": 51,
+      "MH-OH": 3,
+      "SC": 2,
+      "CL-ML": 2,
+      "CL-CH": 2,
+      "CH-CL": 1,
+      "ML-OL": 1,
+      "OH": 1
+    },
+    "test_type_specimen_counts": {
+      "RC": 126,
+      "CTSRC": 38
+    }
+  },
+  "feature_counts": {
+    "full_engineered_features": 17,
+    "base_soil_strain_features": 8,
+    "blackbox_raw_features": 11
+  },
+  "feature_names": {
+    "full_engineered_features": [
+      "Density_Mg_m3",
+      "Void_Ratio",
+      "PI_pct",
+      "LL_pct",
+      "Water_Content_pct",
+      "OCR",
+      "log_confining",
+      "log_gamma",
+      "norm_strain",
+      "Fe_jamiolkowski",
+      "Fe_hardin",
+      "liquidity_index",
+      "G_Gmax_darendeli",
+      "D_darendeli",
+      "gamma_r_darendeli",
+      "G_Gmax_hd",
+      "D_hd"
+    ],
+    "base_soil_strain_features": [
+      "Density_Mg_m3",
+      "Void_Ratio",
+      "PI_pct",
+      "LL_pct",
+      "Water_Content_pct",
+      "OCR",
+      "log_confining",
+      "log_gamma"
+    ],
+    "blackbox_raw_features": [
+      "Density_Mg_m3",
+      "Void_Ratio",
+      "PI_pct",
+      "LL_pct",
+      "Water_Content_pct",
+      "OCR",
+      "log_confining",
+      "log_gamma",
+      "Fe_jamiolkowski",
+      "Fe_hardin",
+      "liquidity_index"
+    ]
+  },
+  "ensemble_weights": {
+    "catboost": 0.4,
+    "extratrees": 0.35,
+    "lightgbm": 0.25
+  },
+  "library_versions": {
+    "numpy": "2.3.0",
+    "pandas": "2.3.1",
+    "scipy": "1.15.3",
+    "scikit-learn": "1.9.1",
+    "catboost": "1.2.10",
+    "lightgbm": "4.7.0",
+    "torch": "2.15.0+cpu",
+    "shap": "0.54.1",
+    "matplotlib": "3.10.3",
+    "openpyxl": "3.1.5",
+    "pytest": "9.2.0"
+  }
+}

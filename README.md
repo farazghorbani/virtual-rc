@@ -14,23 +14,24 @@ In seismic geotechnical engineering and numerical site response codes (such as *
 $$G_{\max} = \rho V_s^2$$
 
 `Virtual-RC` provides an end-to-end physics-guided surrogate architecture:
-1. **Specimen-Level $G_{\max}$ & Normalized Target**: Automatically extracts small-strain plateau modulus $G_{\max}$ ($\gamma \le 10^{-4}\%$) and bounds $G/G_{\max} \in (0, 1.0]$.
-2. **Physics-Guided Normalized Residual Learning**:
+1. **Specimen-Level $G_{\max}$ & Normalized Target**: Automatically extracts small-strain plateau modulus $G_{\max}$ using the **`first3_max`** rule (maximum measured shear modulus among the first three strain-sorted readings per specimen) and normalizes $G/G_{\max} \in [0.01, 1.0]$. Across the 164 Italian Clays specimens, 74 lack readings at $\gamma \le 10^{-4}\%$ (all 164 have readings at $\gamma \le 10^{-3}\%$); sensitivity testing against `first_valid_reading` shows $< 0.88\%$ $G_{\max}$ shift (`max ratio = 1.008742`) and identical model superiority.
+2. **17-Feature Physics-Guided Representation & Normalized Residual Learning**:
+   Combines **8 base soil & test state features** ($\rho$, $e_0$, $\mathrm{PI}$, $\mathrm{LL}$, $w_n$, $\mathrm{OCR}$, $\log_{10}(\sigma'_0/p_a)$, $\log_{10}\gamma$) with **9 engineered & physics-prior features** ($\gamma/\gamma_{r,\mathrm{Dar}}$, $F(e)_{\mathrm{Jamiolkowski}} = e_0^{-1.3}$, $F(e)_{\mathrm{Hardin}}$, $I_L$, $(G/G_{\max})_{\mathrm{Dar}}$, $D_{\mathrm{Dar}}$, $\gamma_{r,\mathrm{Dar}}$, $(G/G_{\max})_{\mathrm{HD}}$, $D_{\mathrm{HD}}$) to predict Darendeli residuals:
    $$\Delta (G/G_{\max}) = (G/G_{\max})_{\text{meas}} - (G/G_{\max})_{\text{Darendeli}}$$
    $$\Delta D = D_{\text{meas}} - D_{\text{Darendeli}}$$
    anchored to $G/G_{\max} \to 1.0$ at small strains.
 3. **Monotonic Physics Constraints**:
-   Strictly enforces degradation and dissipation physics across all cyclic strain amplitudes:
+   Strictly enforces degradation and dissipation physics across all cyclic strain amplitudes via monotone tree constraints and per-specimen isotonic projection:
    $$\frac{\partial(G/G_{\max})}{\partial\gamma} \le 0 \quad (\text{Degradation of stiffness with cyclic strain})$$
    $$\frac{\partial D}{\partial\gamma} \ge 0 \quad (\text{Increase in hysteretic energy dissipation})$$
 4. **Monotonic Physics-Informed Neural Network (MONO-PINN)**:
    A deep parametric PyTorch architecture that predicts constitutive soil parameters ($\gamma_r, a, D_{\min}, b$) via `Softplus` activations and routes them through analytical constitutive layers to guarantee $C^\infty$-smooth, strictly monotonic dynamic curves by construction.
-5. **Physics-Constrained Monotonic Ensemble + Split/CV Conformal 95% Uncertainty**:
-   Blends **CatBoost**, **LightGBM**, and **ExtraTrees** under strict monotonic curve projections with mathematically guaranteed 95% coverage conformal prediction bands.
+5. **Physics-Constrained Monotonic Ensemble + Site-Disjoint Conformal 95% Uncertainty**:
+   Blends **CatBoost (`0.40`)**, **ExtraTrees (`0.35`)**, and **LightGBM (`0.25`)** under strict monotonic curve projections, paired with heteroscedastic **Scaled Conformalized Quantile Regression (CQR)** bands calibrated on strictly site-disjoint splits.
 6. **Field $V_s$ / Bender-Element Anchoring**:
    Reconstructs dynamic shear modulus curves:
    $$G_{\text{anchored}}(\gamma) = \widehat{(G/G_{\max})}(\gamma) \times G_{\max}$$
-   achieving $R^2 = 0.9932$ across unseen specimens!
+   achieving $R^2 = 0.9934$ across unseen specimens!
 
 ---
 
@@ -90,8 +91,11 @@ The cleaned dataset and custom lab templates adhere to the following schema:
 | `Gmax_MPa` | Float | MPa | Small-strain plateau shear modulus $G_{\max}$ |
 | `Shear_Strain_pct` | Float | % | Cyclic shear strain amplitude $\gamma$ |
 | `Shear_Modulus_MPa` | Float | MPa | Dynamic shear modulus $G$ |
-| `G_Gmax` | Float | - | Normalized modulus reduction ratio in $(0, 1.0]$ |
+| `G_Gmax` | Float | - | Normalized modulus reduction ratio in $[0.01, 1.0]$ |
 | `Damping_Ratio_pct` | Float | % | Material damping ratio $D$ |
+| `D_is_measured` | Bool | - | `True` for genuinely measured damping (`2,673` pts), `False` for backfilled plateau pts (`190` pts) |
+
+> **Damping Provenance (`D_is_measured`):** Of the `2,863` cleaned points across `164` specimens (`55` geological sites), **`2,673` points are genuinely measured** (`D_is_measured == True`) and **`190` points across `138` specimens are backfilled** via small-strain plateau backward fill (`91` at $\gamma < 10^{-4}\%$, `99` at $\gamma \ge 10^{-4}\%$; distributed across strain regimes as `186` Low $< 10^{-3}\%$, `1` Medium $[10^{-3}\%, 10^{-2}\%)$, and `3` High $\ge 10^{-2}\%$). All damping metrics ($R^2$, MAE, $a_{20}$, UQ coverage) are evaluated strictly on the `2,673` genuinely measured points.
 
 ---
 
@@ -113,15 +117,19 @@ python -m src.data_loader
 *(The raw `.xlsx` and generated `.csv` in `data/external/` are automatically excluded from git tracking via `.gitignore`).*
 
 ### 3. Run Unit Tests
-Execute the automated test suite:
+Execute the full automated test suite (**65 tests** across `tests/test_virtual_rc.py` and `tests/test_audit_v2.py`):
 ```bash
 pytest -v
 ```
 
-### 4. Run Training & Cross-Validation
-Run strict 5-Fold GroupKFold evaluation on Italian Clays:
+### 4. Run Training, Cross-Validation & Audit v2 Benchmarks
+Run strict 5-Fold GroupKFold and 55-Site LOSO evaluation on Italian Clays:
 ```bash
 python -m src.evaluate
+```
+Run the full reproducible `audit_v2` suite (Steps 1–5: $G_{\max}$ sensitivity & split logs, 4-way 55-site LOSO ablation, damping regime/backfill/frequency diagnostics, site-disjoint UQ, and low-input progression):
+```bash
+python -m src.audit_v2 --steps 1 2 3 4 5
 ```
 Or train on custom laboratory data (e.g. Sharif University lab template):
 ```bash
@@ -132,23 +140,24 @@ python -m src.evaluate --custom-data data/sharif_lab_template.csv --n-splits 4
 
 ## 📊 Benchmark Results (Solution 1: Normalized Dynamic Modeling)
 
-Evaluated on **164 unique specimens** across **2,863 measurement points** under strict **5-Fold GroupKFold** (unseen specimens):
+Evaluated on **164 unique specimens** (**55 geological sites**, **2,863 total points**; damping evaluated strictly on **`2,673` genuinely measured points**) under strict **5-Fold GroupKFold** (unseen specimens):
 
-| Model | $G/G_{\max}$ $R^2$ | $G/G_{\max}$ MAE | $D$ $R^2$ | $D$ MAE [%] | $G_{\text{anchored}}$ $R^2$ | $G_{\text{anchored}}$ MAE [MPa] | Monotonicity Preserved | 95% Coverage |
-|:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| **Physics Baseline (Darendeli)** | 0.9365 | 0.0419 | 0.7657 | 1.4067 | 0.9805 | 4.0253 | Yes | - |
-| **CatBoost (Monotonic)** | 0.9738 | 0.0214 | 0.8792 | 0.8481 | 0.9930 | 2.0470 | **Strictly Yes** | - |
-| **LightGBM (Monotonic)** | 0.9721 | 0.0229 | 0.8686 | 0.8878 | 0.9924 | 2.2316 | **Strictly Yes** | - |
-| **ExtraTrees (Isotonic)** | 0.9731 | 0.0216 | 0.8751 | 0.8631 | 0.9933 | 2.0229 | **Strictly Yes** | - |
-| **Gaussian Process Regressor (GPR)** | 0.9633 | 0.0259 | 0.8364 | 1.0109 | 0.9919 | 2.4195 | High | 95% CI |
-| **MONO-PINN (PyTorch)** | 0.9385 | 0.0359 | 0.8122 | 1.0675 | 0.9768 | 3.7759 | **$C^\infty$ Smooth & Strict** | - |
-| **Physics-Constrained Ensemble** | **0.9740** | **0.0213** | **0.8791** | **0.8477** | **0.9932** | **2.0297** | **Strictly Yes** | **95.04%** |
+| Model | $G/G_{\max}$ $R^2$ | $G/G_{\max}$ MAE | $G/G_{\max}$ $a_{20}$ | $D$ $R^2$ | $D$ MAE [%] | $D$ $a_{20}$ | $G_{\text{anchored}}$ $R^2$ | $G_{\text{anchored}}$ MAE [MPa] | Monotonicity Preserved |
+|:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **Exact Darendeli (2001)** | 0.9365 | 0.0419 | 0.9130 | 0.7688 | 1.3990 | 0.3105 | 0.9805 | 4.0253 | Yes |
+| **CatBoost (Monotonic)** | 0.9733 | 0.0215 | 0.9483 | 0.8796 | 0.8627 | 0.6128 | **0.9934** | 2.0266 | **Strictly Yes** |
+| **LightGBM (Monotonic)** | 0.9713 | 0.0230 | 0.9462 | 0.8714 | 0.8940 | 0.5900 | 0.9924 | 2.2336 | **Strictly Yes** |
+| **ExtraTrees (Isotonic)** | 0.9730 | 0.0216 | **0.9514** | 0.8759 | 0.8703 | 0.6139 | **0.9934** | **2.0181** | **Strictly Yes** |
+| **Gaussian Process Regressor (GPR)** | 0.9633 | 0.0259 | 0.9403 | 0.8348 | 1.0294 | 0.5368 | 0.9919 | 2.4206 | High |
+| **MONO-PINN (PyTorch)** | 0.9386 | 0.0358 | 0.9043 | 0.8140 | 1.0790 | 0.4852 | 0.9769 | 3.7630 | **$C^\infty$ Smooth & Strict** |
+| **Physics-Constrained Ensemble** | **0.9736** | **0.0214** | 0.9511 | **0.8805** | **0.8543** | **0.6143** | **0.9934** | 2.0257 | **Strictly Yes** |
 
-### Key Improvements:
-- **Normalized Modulus Reduction ($G/G_{\max}$)**: Error cut in half from $\text{MAE} = 0.0419$ to **$\text{MAE} = 0.0213$** ($R^2$ increases to **0.9740**).
-- **Material Damping ($D$)**: Error reduced by **40%** from $\text{MAE} = 1.41\%$ to **$0.85\%$** ($R^2$ increases from 0.7657 to **0.8791**).
-- **Anchored Modulus ($G_{\text{anchored}}$)**: Reconstructed modulus error dropped from $4.03\text{ MPa}$ to **$2.03\text{ MPa}$** ($R^2 = \mathbf{0.9932}$).
-- **Smooth Parametric Dynamics (MONO-PINN)**: Learns analytical continuous constitutive parameters ($\gamma_r, a, D_{\min}, b$) that strictly satisfy physical asymptotic limits and guarantee monotonic degradation across any arbitrary strain without post-hoc sorting or projection.
+### Key Verified Findings (`results/` and `results/audit_v2/`):
+- **Normalized Modulus Reduction ($G/G_{\max}$)**: 5-fold GroupKFold error drops from $\text{MAE} = 0.0419$ (`Exact Darendeli`) to **$\text{MAE} = 0.0214$** ($R^2 = \mathbf{0.9736}$). Under 55-Site Leave-One-Site-Out (**LOSO**), `CatBoost (res_phys)` achieves **$\text{MAE} = 0.0224$** ($R^2 = 0.9722$, beating Exact Darendeli on **48/55 = 87.3%** of sites) and `Physics-Constrained Ensemble` achieves **$\text{MAE} = 0.0226\text{–}0.0227$** ($R^2 = 0.9714\text{–}0.9715$, winning **48/55 = 87.3%** of sites). Superiority holds identically under `first_valid_reading` $G_{\max}$ normalization (55-site LOSO MAE: `0.0221` CatBoost / `0.0225` Ensemble vs. `0.0421` Exact Darendeli).
+- **Material Damping ($D$, strictly measured points $N = 2,673$)**: 5-fold GroupKFold error drops from $\text{MAE} = 1.3990\%$ to **$0.8543\%$** ($R^2 = \mathbf{0.8805}$; **`0.8564%`** when trained strictly on the `2,673` measured points without backfilled rows). Under 55-Site LOSO, error drops to **$0.9400\%$** (`CatBoost`, $R^2 = 0.8569$, **50/55 = 90.9%** site win-rate) and **$0.9454\%$** (`Ensemble`, $0.9438\%$ when trained strictly on measured points), eliminating Exact Darendeli's $-1.4250\%$ low-strain ($f = 1\text{ Hz}$) baseline bias and $+1.5346\%$ hysteretic growth bias across $f \in [0.1, 100]\text{ Hz}$.
+- **Anchored Modulus ($G_{\text{anchored}}$)**: Reconstructed modulus MAE drops from $4.03\text{ MPa}$ to **$2.03\text{ MPa}$** ($R^2 = \mathbf{0.9934}$).
+- **Site-Disjoint Uncertainty Quantification (Nominal 95%, `results/audit_v2/uq_site_disjoint_metrics.md`)**: Under strictly site-disjoint 55-Site LOSO Train/Calibration/Test splits, homoscedastic `Fixed Conformal` drops to **86.88%** ($G/G_{\max}$) and **86.75%** ($D$) at large strain ($\gamma \ge 10^{-2}\%$), and `CQR (Additive)` drops to **92.77%** / **93.11%**, whereas **`CQR (Scaled)`** restores balanced conditional coverage (**96.37%** overall / **95.36%** high-strain for $G/G_{\max}$ with 7.9x sharper low-strain MPIW `0.0132`; **95.51%** overall / **97.49%** high-strain for $D$, `0.00%` bounds violations).
+- **Practical Low-Input Progression (`results/audit_v2/low_input_progression_loso55.md`)**: With only $(\gamma, \mathrm{PI}, \sigma'_0)$ and assumed $\mathrm{OCR}=1.0$, Virtual-RC cuts 55-site LOSO $G/G_{\max}$ MAE to `0.0296` (Ensemble) and $D$ MAE to `1.0594%`; adding `OCR` provides the largest marginal $G/G_{\max}$ gain (`-0.0032` $\to 0.0264$), adding `e0` provides the largest marginal $D$ gain (`-0.0678%` $\to 1.0010\%$), and adding bulk density $\rho$ reaches full-model $G/G_{\max}$ accuracy (`0.0223` CatBoost / `0.0227` Ensemble) before $\mathrm{LL}$ and $w_n$ refine $D$ to `0.9400%` / `0.9454%`.
 
 ---
 
@@ -159,25 +168,34 @@ virtual-rc/
 ├── data/
 │   ├── external/                      # Ignored by git
 │   │   ├── Italian_Clays_Archive.xlsx # 48 MB raw archive
-│   │   └── italian_clays_cleaned.csv  # 2,863 cleaned points (14 columns)
+│   │   └── italian_clays_cleaned.csv  # 2,863 cleaned points (15 columns, incl. D_is_measured)
 │   └── sharif_lab_template.csv        # Sharif University lab template
-├── results/                           # Generated evaluation artifacts
+├── results/                           # Generated evaluation & audit_v2 artifacts
+│   ├── audit_v2/                      # Reproducibility metadata, split logs, sensitivity, 4-way ablation, damping diagnostics, site-disjoint UQ, low-input progression
+│   ├── audit_v2_summary.md            # Consolidated Audit v2 technical summary
 │   ├── metrics_summary.csv
 │   ├── metrics_summary.md
+│   ├── loso_vs_groupkfold_comparison.csv
+│   ├── uq_comparison.csv
+│   ├── ood_extrapolation_comparison.csv
 │   ├── parity_plot_G_Gmax.png         # 5-panel parity for G/Gmax
 │   ├── parity_plot_D.png              # 5-panel parity for Damping
 │   ├── parity_plot_G_anchored.png     # 5-panel parity for Anchored G
 │   └── sample_curves_comparison.png   # Degradation curves + MONO-PINN & Conformal 95% CI
 ├── src/
 │   ├── __init__.py
-│   ├── data_loader.py                 # Archive parsing, Gmax & G/Gmax extraction
-│   ├── physics_baseline.py            # Hardin-Drnevich & Darendeli models
+│   ├── data_loader.py                 # Archive parsing, Gmax (first3_max & first_valid_reading) & G/Gmax extraction
+│   ├── physics_baseline.py            # Hardin-Drnevich, Exact Darendeli (2001), Ishibashi-Zhang, Zhang (2005)
 │   ├── pinn_rc.py                     # Monotonic Physics-Informed Neural Network (PyTorch)
-│   ├── surrogate_rc.py                # Normalized Monotonic ML & Conformal Predictor
-│   └── evaluate.py                    # Solution 1 evaluation & publication plotting
+│   ├── surrogate_rc.py                # 17-feature engineer, monotonic ML ensemble (0.40/0.35/0.25) & CQR
+│   ├── evaluate.py                    # GroupKFold/LOSO evaluation, SHAP & publication plotting
+│   ├── physical_audit.py              # OOD extrapolation & parametric physics sweeps
+│   ├── site_response.py               # 1D equivalent-linear site response validation
+│   └── audit_v2.py                    # Reproducible 5-step Audit v2 suite
 ├── tests/
 │   ├── __init__.py
-│   └── test_virtual_rc.py             # 18 automated unit tests
+│   ├── test_virtual_rc.py             # 55 core unit tests
+│   └── test_audit_v2.py               # 10 Audit v2 unit & artifact integrity tests
 ├── .gitignore
 ├── pytest.ini
 ├── requirements.txt

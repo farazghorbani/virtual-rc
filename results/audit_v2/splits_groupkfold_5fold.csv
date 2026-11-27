@@ -1,0 +1,821 @@
+Protocol,Fold,Split_Role,Site,Specimen_ID,N_Points,N_D_Measured
+GroupKFold_5_SpecimenID,1,train,Torrente Parma (PR),SPEC_002,20,19
+GroupKFold_5_SpecimenID,1,train,Torrente Parma (PR),SPEC_004,20,19
+GroupKFold_5_SpecimenID,1,train,Torrente Parma (PR),SPEC_005,20,19
+GroupKFold_5_SpecimenID,1,train,Fiume Enza (PR),SPEC_006,21,20
+GroupKFold_5_SpecimenID,1,train,Fiume Panaro (MO),SPEC_007,13,12
+GroupKFold_5_SpecimenID,1,train,Fiume Panaro (MO),SPEC_008,21,21
+GroupKFold_5_SpecimenID,1,train,Fiume Secchia (MO),SPEC_009,20,20
+GroupKFold_5_SpecimenID,1,train,Fiume Olona (LO),SPEC_010,24,23
+GroupKFold_5_SpecimenID,1,train,Senigallia (AN),SPEC_012,18,17
+GroupKFold_5_SpecimenID,1,train,Senigallia (AN),SPEC_013,17,15
+GroupKFold_5_SpecimenID,1,train,Senigallia (AN),SPEC_015,20,19
+GroupKFold_5_SpecimenID,1,train,Senigallia (AN),SPEC_016,19,18
+GroupKFold_5_SpecimenID,1,train,Senigallia (AN),SPEC_017,14,12
+GroupKFold_5_SpecimenID,1,train,Senigallia (AN),SPEC_018,20,20
+GroupKFold_5_SpecimenID,1,train,Senigallia (AN),SPEC_019,22,20
+GroupKFold_5_SpecimenID,1,train,Senigallia (AN),SPEC_020,20,19
+GroupKFold_5_SpecimenID,1,train,Senigallia (AN),SPEC_021,17,15
+GroupKFold_5_SpecimenID,1,train,Senigallia (AN),SPEC_023,20,19
+GroupKFold_5_SpecimenID,1,train,Senigallia (AN),SPEC_024,18,18
+GroupKFold_5_SpecimenID,1,train,Senigallia (AN),SPEC_025,18,17
+GroupKFold_5_SpecimenID,1,train,Provaglio-Montecolino (BS),SPEC_026,15,14
+GroupKFold_5_SpecimenID,1,train,Cortefranca (BS),SPEC_028,13,13
+GroupKFold_5_SpecimenID,1,train,Pozza-Cortine di Nave (BS),SPEC_029,17,16
+GroupKFold_5_SpecimenID,1,train,Provaglio-Spinella (BS),SPEC_031,13,13
+GroupKFold_5_SpecimenID,1,train,Provaglio-Spinella (BS),SPEC_032,14,14
+GroupKFold_5_SpecimenID,1,train,Provaglio-Berlucchi (BS),SPEC_033,16,16
+GroupKFold_5_SpecimenID,1,train,Provaglio-Berlucchi (BS),SPEC_034,15,14
+GroupKFold_5_SpecimenID,1,train,Bellaria (RN),SPEC_035,14,13
+GroupKFold_5_SpecimenID,1,train,Bellaria (RN),SPEC_036,16,14
+GroupKFold_5_SpecimenID,1,train,Bellaria (RN),SPEC_037,16,15
+GroupKFold_5_SpecimenID,1,train,Misano Adriatico (RN),SPEC_041,18,17
+GroupKFold_5_SpecimenID,1,train,Misano Adriatico (RN),SPEC_042,19,18
+GroupKFold_5_SpecimenID,1,train,Misano Adriatico (RN),SPEC_043,21,20
+GroupKFold_5_SpecimenID,1,train,Spinello (FC),SPEC_045,21,20
+GroupKFold_5_SpecimenID,1,train,Spinello (FC),SPEC_046,23,22
+GroupKFold_5_SpecimenID,1,train,Spinello (FC),SPEC_047,19,18
+GroupKFold_5_SpecimenID,1,train,Spinello (FC),SPEC_048,23,22
+GroupKFold_5_SpecimenID,1,train,Villa Salviati (FI),SPEC_049,20,19
+GroupKFold_5_SpecimenID,1,train,Villa Salviati (FI),SPEC_050,20,19
+GroupKFold_5_SpecimenID,1,train,Tempera (AQ),SPEC_051,23,23
+GroupKFold_5_SpecimenID,1,train,Roio Piano (AQ),SPEC_052,18,18
+GroupKFold_5_SpecimenID,1,train,Passo Varano (AN),SPEC_053,16,15
+GroupKFold_5_SpecimenID,1,train,Passo Varano (AN),SPEC_054,17,16
+GroupKFold_5_SpecimenID,1,train,Terni-Rieti S.S. 79 (RI),SPEC_056,17,16
+GroupKFold_5_SpecimenID,1,train,Arpino-Via Bove (FR),SPEC_058,17,16
+GroupKFold_5_SpecimenID,1,train,Arpino-Via Bove (FR),SPEC_059,15,12
+GroupKFold_5_SpecimenID,1,train,Arpino-Via Bove (FR),SPEC_060,16,15
+GroupKFold_5_SpecimenID,1,train,Arpino-Via Bove (FR),SPEC_061,20,19
+GroupKFold_5_SpecimenID,1,train,Arpino-Via Bove (FR),SPEC_062,17,16
+GroupKFold_5_SpecimenID,1,train,Scortichino (FE),SPEC_063,14,14
+GroupKFold_5_SpecimenID,1,train,Scortichino (FE),SPEC_064,14,13
+GroupKFold_5_SpecimenID,1,train,Scortichino (FE),SPEC_067,17,16
+GroupKFold_5_SpecimenID,1,train,Sant'Eusanio (AQ),SPEC_068,18,17
+GroupKFold_5_SpecimenID,1,train,Paludi-Celano (AQ),SPEC_070,18,18
+GroupKFold_5_SpecimenID,1,train,San Clemente-Castiglione a Casauria (PE),SPEC_072,20,19
+GroupKFold_5_SpecimenID,1,train,San Gimignano (SI),SPEC_073,16,15
+GroupKFold_5_SpecimenID,1,train,San Gimignano (SI),SPEC_074,19,18
+GroupKFold_5_SpecimenID,1,train,San Gimignano (SI),SPEC_075,19,18
+GroupKFold_5_SpecimenID,1,train,Mirabello (FE),SPEC_076,16,15
+GroupKFold_5_SpecimenID,1,train,Mirabello (FE),SPEC_077,15,14
+GroupKFold_5_SpecimenID,1,train,Mirabello (FE),SPEC_078,16,15
+GroupKFold_5_SpecimenID,1,train,Mirabello (FE),SPEC_079,17,16
+GroupKFold_5_SpecimenID,1,train,Mirabello (FE),SPEC_080,18,17
+GroupKFold_5_SpecimenID,1,train,San Carlo (FE),SPEC_081,17,16
+GroupKFold_5_SpecimenID,1,train,San Carlo (FE),SPEC_082,17,16
+GroupKFold_5_SpecimenID,1,train,San Carlo (FE),SPEC_083,18,17
+GroupKFold_5_SpecimenID,1,train,Città di Castello (PG),SPEC_084,15,14
+GroupKFold_5_SpecimenID,1,train,Città di Castello (PG),SPEC_087,16,15
+GroupKFold_5_SpecimenID,1,train,Città di Castello (PG),SPEC_088,16,16
+GroupKFold_5_SpecimenID,1,train,Città di Castello (PG),SPEC_089,21,21
+GroupKFold_5_SpecimenID,1,train,Città di Castello (PG),SPEC_091,18,18
+GroupKFold_5_SpecimenID,1,train,Città di Castello (PG),SPEC_092,17,15
+GroupKFold_5_SpecimenID,1,train,Città di Castello (PG),SPEC_093,17,15
+GroupKFold_5_SpecimenID,1,train,Città di Castello (PG),SPEC_094,17,15
+GroupKFold_5_SpecimenID,1,train,Città di Castello (PG),SPEC_095,12,11
+GroupKFold_5_SpecimenID,1,train,Cagli (PU),SPEC_099,15,14
+GroupKFold_5_SpecimenID,1,train,Offida (AP),SPEC_100,18,17
+GroupKFold_5_SpecimenID,1,train,Offida (AP),SPEC_101,20,19
+GroupKFold_5_SpecimenID,1,train,Offida (AP),SPEC_102,20,19
+GroupKFold_5_SpecimenID,1,train,Offida (AP),SPEC_103,16,14
+GroupKFold_5_SpecimenID,1,train,Serra De' Conti (AN),SPEC_104,16,15
+GroupKFold_5_SpecimenID,1,train,Gatteo (FC),SPEC_107,17,16
+GroupKFold_5_SpecimenID,1,train,Gatteo (FC),SPEC_108,8,7
+GroupKFold_5_SpecimenID,1,train,Fabriano-Borgo (AN),SPEC_111,20,18
+GroupKFold_5_SpecimenID,1,train,Fabriano (AN),SPEC_112,14,12
+GroupKFold_5_SpecimenID,1,train,Fabriano (AN),SPEC_115,18,16
+GroupKFold_5_SpecimenID,1,train,Fabriano (AN),SPEC_116,25,22
+GroupKFold_5_SpecimenID,1,train,Fabriano (AN),SPEC_117,16,13
+GroupKFold_5_SpecimenID,1,train,Fabriano (AN),SPEC_118,18,16
+GroupKFold_5_SpecimenID,1,train,Fabriano (AN),SPEC_119,15,13
+GroupKFold_5_SpecimenID,1,train,Fabriano (AN),SPEC_121,17,15
+GroupKFold_5_SpecimenID,1,train,Fabriano (AN),SPEC_122,17,15
+GroupKFold_5_SpecimenID,1,train,Nocera Umbra-Le Molina (PG),SPEC_123,13,10
+GroupKFold_5_SpecimenID,1,train,Nocera Umbra-Isola (PG),SPEC_124,22,19
+GroupKFold_5_SpecimenID,1,train,Firenze-Viale Guidoni,SPEC_126,24,20
+GroupKFold_5_SpecimenID,1,train,Firenze-Viale Guidoni,SPEC_127,23,20
+GroupKFold_5_SpecimenID,1,train,Firenze-Viale Guidoni,SPEC_128,23,21
+GroupKFold_5_SpecimenID,1,train,Firenze-Viale Guidoni,SPEC_129,21,19
+GroupKFold_5_SpecimenID,1,train,Firenze-Viale Guidoni,SPEC_130,19,18
+GroupKFold_5_SpecimenID,1,train,Firenze-Viale Guidoni,SPEC_132,21,20
+GroupKFold_5_SpecimenID,1,train,Firenze-Viale Guidoni,SPEC_133,24,22
+GroupKFold_5_SpecimenID,1,train,Città di Castello (PG),SPEC_134,21,19
+GroupKFold_5_SpecimenID,1,train,Città di Castello (PG),SPEC_135,19,18
+GroupKFold_5_SpecimenID,1,train,Città di Castello (PG),SPEC_136,19,18
+GroupKFold_5_SpecimenID,1,train,Città di Castello (PG),SPEC_137,15,14
+GroupKFold_5_SpecimenID,1,train,Città di Castello (PG),SPEC_138,24,23
+GroupKFold_5_SpecimenID,1,train,Città di Castello (PG),SPEC_139,18,17
+GroupKFold_5_SpecimenID,1,train,San Colombano (FI),SPEC_140,10,10
+GroupKFold_5_SpecimenID,1,train,San Colombano (FI),SPEC_141,13,13
+GroupKFold_5_SpecimenID,1,train,San Colombano (FI),SPEC_142,12,12
+GroupKFold_5_SpecimenID,1,train,Fortipiano-Bibbiena (AR),SPEC_144,16,15
+GroupKFold_5_SpecimenID,1,train,Fortipiano-Bibbiena (AR),SPEC_145,19,16
+GroupKFold_5_SpecimenID,1,train,Fortipiano-Bibbiena (AR),SPEC_146,16,15
+GroupKFold_5_SpecimenID,1,train,Castello (FI),SPEC_148,11,10
+GroupKFold_5_SpecimenID,1,train,Castello (FI),SPEC_149,11,10
+GroupKFold_5_SpecimenID,1,train,Castello (FI),SPEC_150,11,10
+GroupKFold_5_SpecimenID,1,train,Castello (FI),SPEC_151,10,8
+GroupKFold_5_SpecimenID,1,train,Dovadola (FC),SPEC_152,17,16
+GroupKFold_5_SpecimenID,1,train,Dovadola (FC),SPEC_153,17,16
+GroupKFold_5_SpecimenID,1,train,Sommati (RI),SPEC_154,15,14
+GroupKFold_5_SpecimenID,1,train,Sommati (RI),SPEC_155,14,13
+GroupKFold_5_SpecimenID,1,train,San Severino Marche (AN),SPEC_158,16,15
+GroupKFold_5_SpecimenID,1,train,Camerino - Vallicelle (MC),SPEC_159,18,17
+GroupKFold_5_SpecimenID,1,train,Apiro (MC),SPEC_160,18,17
+GroupKFold_5_SpecimenID,1,train,Apiro (MC),SPEC_161,17,16
+GroupKFold_5_SpecimenID,1,train,Sefro (MC),SPEC_164,20,19
+GroupKFold_5_SpecimenID,1,train,Castelraimondo (MC),SPEC_165,18,17
+GroupKFold_5_SpecimenID,1,train,Esanatoglia (MC),SPEC_166,15,14
+GroupKFold_5_SpecimenID,1,train,Ponte Vespucci (Firenze),SPEC_167,17,15
+GroupKFold_5_SpecimenID,1,train,Parco di S. Marta (Firenze),SPEC_168,16,15
+GroupKFold_5_SpecimenID,1,train,Roma,SPEC_170,17,17
+GroupKFold_5_SpecimenID,1,test,Torrente Parma (PR),SPEC_001,20,20
+GroupKFold_5_SpecimenID,1,test,Torrente Parma (PR),SPEC_003,21,20
+GroupKFold_5_SpecimenID,1,test,Senigallia (AN),SPEC_011,8,7
+GroupKFold_5_SpecimenID,1,test,Senigallia (AN),SPEC_014,20,18
+GroupKFold_5_SpecimenID,1,test,Senigallia (AN),SPEC_022,14,14
+GroupKFold_5_SpecimenID,1,test,Provaglio-Montecolino (BS),SPEC_027,16,15
+GroupKFold_5_SpecimenID,1,test,Pozza-Cortine di Nave (BS),SPEC_030,20,20
+GroupKFold_5_SpecimenID,1,test,Bellaria (RN),SPEC_038,23,20
+GroupKFold_5_SpecimenID,1,test,Bellaria (RN),SPEC_039,19,16
+GroupKFold_5_SpecimenID,1,test,Bellaria (RN),SPEC_040,18,17
+GroupKFold_5_SpecimenID,1,test,Spinello (FC),SPEC_044,17,16
+GroupKFold_5_SpecimenID,1,test,Terni-Rieti S.S. 79 (RI),SPEC_057,16,15
+GroupKFold_5_SpecimenID,1,test,Scortichino (FE),SPEC_065,15,14
+GroupKFold_5_SpecimenID,1,test,Scortichino (FE),SPEC_066,17,16
+GroupKFold_5_SpecimenID,1,test,Corfinio (AQ),SPEC_069,21,21
+GroupKFold_5_SpecimenID,1,test,Paludi-Celano (AQ),SPEC_071,18,17
+GroupKFold_5_SpecimenID,1,test,Città di Castello (PG),SPEC_085,17,14
+GroupKFold_5_SpecimenID,1,test,Città di Castello (PG),SPEC_086,16,15
+GroupKFold_5_SpecimenID,1,test,Città di Castello (PG),SPEC_090,23,23
+GroupKFold_5_SpecimenID,1,test,Città di Castello (PG),SPEC_096,20,19
+GroupKFold_5_SpecimenID,1,test,Gatteo (FC),SPEC_105,14,13
+GroupKFold_5_SpecimenID,1,test,Gatteo (FC),SPEC_106,12,11
+GroupKFold_5_SpecimenID,1,test,Nocera Scalo (PG),SPEC_110,16,13
+GroupKFold_5_SpecimenID,1,test,Fabriano (AN),SPEC_113,19,17
+GroupKFold_5_SpecimenID,1,test,Fabriano (AN),SPEC_114,18,16
+GroupKFold_5_SpecimenID,1,test,Fabriano (AN),SPEC_120,17,15
+GroupKFold_5_SpecimenID,1,test,Firenze-Viale Guidoni,SPEC_131,25,23
+GroupKFold_5_SpecimenID,1,test,Fortipiano-Bibbiena (AR),SPEC_143,14,14
+GroupKFold_5_SpecimenID,1,test,Osmannoro (FI),SPEC_147,12,12
+GroupKFold_5_SpecimenID,1,test,Fabriano (AN),SPEC_156,18,17
+GroupKFold_5_SpecimenID,1,test,San Severino Marche (AN),SPEC_157,17,16
+GroupKFold_5_SpecimenID,1,test,Sefro (MC),SPEC_163,16,15
+GroupKFold_5_SpecimenID,1,test,Sulmona (AQ),SPEC_169,17,16
+GroupKFold_5_SpecimenID,2,train,Torrente Parma (PR),SPEC_001,20,20
+GroupKFold_5_SpecimenID,2,train,Torrente Parma (PR),SPEC_002,20,19
+GroupKFold_5_SpecimenID,2,train,Torrente Parma (PR),SPEC_003,21,20
+GroupKFold_5_SpecimenID,2,train,Torrente Parma (PR),SPEC_004,20,19
+GroupKFold_5_SpecimenID,2,train,Torrente Parma (PR),SPEC_005,20,19
+GroupKFold_5_SpecimenID,2,train,Fiume Enza (PR),SPEC_006,21,20
+GroupKFold_5_SpecimenID,2,train,Fiume Panaro (MO),SPEC_007,13,12
+GroupKFold_5_SpecimenID,2,train,Fiume Panaro (MO),SPEC_008,21,21
+GroupKFold_5_SpecimenID,2,train,Fiume Olona (LO),SPEC_010,24,23
+GroupKFold_5_SpecimenID,2,train,Senigallia (AN),SPEC_011,8,7
+GroupKFold_5_SpecimenID,2,train,Senigallia (AN),SPEC_012,18,17
+GroupKFold_5_SpecimenID,2,train,Senigallia (AN),SPEC_013,17,15
+GroupKFold_5_SpecimenID,2,train,Senigallia (AN),SPEC_014,20,18
+GroupKFold_5_SpecimenID,2,train,Senigallia (AN),SPEC_015,20,19
+GroupKFold_5_SpecimenID,2,train,Senigallia (AN),SPEC_018,20,20
+GroupKFold_5_SpecimenID,2,train,Senigallia (AN),SPEC_019,22,20
+GroupKFold_5_SpecimenID,2,train,Senigallia (AN),SPEC_020,20,19
+GroupKFold_5_SpecimenID,2,train,Senigallia (AN),SPEC_021,17,15
+GroupKFold_5_SpecimenID,2,train,Senigallia (AN),SPEC_022,14,14
+GroupKFold_5_SpecimenID,2,train,Senigallia (AN),SPEC_024,18,18
+GroupKFold_5_SpecimenID,2,train,Provaglio-Montecolino (BS),SPEC_026,15,14
+GroupKFold_5_SpecimenID,2,train,Provaglio-Montecolino (BS),SPEC_027,16,15
+GroupKFold_5_SpecimenID,2,train,Cortefranca (BS),SPEC_028,13,13
+GroupKFold_5_SpecimenID,2,train,Pozza-Cortine di Nave (BS),SPEC_030,20,20
+GroupKFold_5_SpecimenID,2,train,Provaglio-Spinella (BS),SPEC_031,13,13
+GroupKFold_5_SpecimenID,2,train,Provaglio-Spinella (BS),SPEC_032,14,14
+GroupKFold_5_SpecimenID,2,train,Provaglio-Berlucchi (BS),SPEC_033,16,16
+GroupKFold_5_SpecimenID,2,train,Provaglio-Berlucchi (BS),SPEC_034,15,14
+GroupKFold_5_SpecimenID,2,train,Bellaria (RN),SPEC_035,14,13
+GroupKFold_5_SpecimenID,2,train,Bellaria (RN),SPEC_036,16,14
+GroupKFold_5_SpecimenID,2,train,Bellaria (RN),SPEC_037,16,15
+GroupKFold_5_SpecimenID,2,train,Bellaria (RN),SPEC_038,23,20
+GroupKFold_5_SpecimenID,2,train,Bellaria (RN),SPEC_039,19,16
+GroupKFold_5_SpecimenID,2,train,Bellaria (RN),SPEC_040,18,17
+GroupKFold_5_SpecimenID,2,train,Misano Adriatico (RN),SPEC_041,18,17
+GroupKFold_5_SpecimenID,2,train,Misano Adriatico (RN),SPEC_042,19,18
+GroupKFold_5_SpecimenID,2,train,Misano Adriatico (RN),SPEC_043,21,20
+GroupKFold_5_SpecimenID,2,train,Spinello (FC),SPEC_044,17,16
+GroupKFold_5_SpecimenID,2,train,Spinello (FC),SPEC_046,23,22
+GroupKFold_5_SpecimenID,2,train,Spinello (FC),SPEC_047,19,18
+GroupKFold_5_SpecimenID,2,train,Spinello (FC),SPEC_048,23,22
+GroupKFold_5_SpecimenID,2,train,Villa Salviati (FI),SPEC_049,20,19
+GroupKFold_5_SpecimenID,2,train,Villa Salviati (FI),SPEC_050,20,19
+GroupKFold_5_SpecimenID,2,train,Roio Piano (AQ),SPEC_052,18,18
+GroupKFold_5_SpecimenID,2,train,Passo Varano (AN),SPEC_054,17,16
+GroupKFold_5_SpecimenID,2,train,Terni-Rieti S.S. 79 (RI),SPEC_056,17,16
+GroupKFold_5_SpecimenID,2,train,Terni-Rieti S.S. 79 (RI),SPEC_057,16,15
+GroupKFold_5_SpecimenID,2,train,Arpino-Via Bove (FR),SPEC_058,17,16
+GroupKFold_5_SpecimenID,2,train,Arpino-Via Bove (FR),SPEC_060,16,15
+GroupKFold_5_SpecimenID,2,train,Arpino-Via Bove (FR),SPEC_061,20,19
+GroupKFold_5_SpecimenID,2,train,Scortichino (FE),SPEC_063,14,14
+GroupKFold_5_SpecimenID,2,train,Scortichino (FE),SPEC_065,15,14
+GroupKFold_5_SpecimenID,2,train,Scortichino (FE),SPEC_066,17,16
+GroupKFold_5_SpecimenID,2,train,Scortichino (FE),SPEC_067,17,16
+GroupKFold_5_SpecimenID,2,train,Sant'Eusanio (AQ),SPEC_068,18,17
+GroupKFold_5_SpecimenID,2,train,Corfinio (AQ),SPEC_069,21,21
+GroupKFold_5_SpecimenID,2,train,Paludi-Celano (AQ),SPEC_071,18,17
+GroupKFold_5_SpecimenID,2,train,San Gimignano (SI),SPEC_073,16,15
+GroupKFold_5_SpecimenID,2,train,San Gimignano (SI),SPEC_074,19,18
+GroupKFold_5_SpecimenID,2,train,Mirabello (FE),SPEC_076,16,15
+GroupKFold_5_SpecimenID,2,train,Mirabello (FE),SPEC_077,15,14
+GroupKFold_5_SpecimenID,2,train,Mirabello (FE),SPEC_079,17,16
+GroupKFold_5_SpecimenID,2,train,Mirabello (FE),SPEC_080,18,17
+GroupKFold_5_SpecimenID,2,train,San Carlo (FE),SPEC_081,17,16
+GroupKFold_5_SpecimenID,2,train,San Carlo (FE),SPEC_083,18,17
+GroupKFold_5_SpecimenID,2,train,Città di Castello (PG),SPEC_084,15,14
+GroupKFold_5_SpecimenID,2,train,Città di Castello (PG),SPEC_085,17,14
+GroupKFold_5_SpecimenID,2,train,Città di Castello (PG),SPEC_086,16,15
+GroupKFold_5_SpecimenID,2,train,Città di Castello (PG),SPEC_087,16,15
+GroupKFold_5_SpecimenID,2,train,Città di Castello (PG),SPEC_088,16,16
+GroupKFold_5_SpecimenID,2,train,Città di Castello (PG),SPEC_089,21,21
+GroupKFold_5_SpecimenID,2,train,Città di Castello (PG),SPEC_090,23,23
+GroupKFold_5_SpecimenID,2,train,Città di Castello (PG),SPEC_091,18,18
+GroupKFold_5_SpecimenID,2,train,Città di Castello (PG),SPEC_092,17,15
+GroupKFold_5_SpecimenID,2,train,Città di Castello (PG),SPEC_093,17,15
+GroupKFold_5_SpecimenID,2,train,Città di Castello (PG),SPEC_094,17,15
+GroupKFold_5_SpecimenID,2,train,Città di Castello (PG),SPEC_096,20,19
+GroupKFold_5_SpecimenID,2,train,Cagli (PU),SPEC_099,15,14
+GroupKFold_5_SpecimenID,2,train,Offida (AP),SPEC_101,20,19
+GroupKFold_5_SpecimenID,2,train,Offida (AP),SPEC_102,20,19
+GroupKFold_5_SpecimenID,2,train,Offida (AP),SPEC_103,16,14
+GroupKFold_5_SpecimenID,2,train,Gatteo (FC),SPEC_105,14,13
+GroupKFold_5_SpecimenID,2,train,Gatteo (FC),SPEC_106,12,11
+GroupKFold_5_SpecimenID,2,train,Gatteo (FC),SPEC_108,8,7
+GroupKFold_5_SpecimenID,2,train,Nocera Scalo (PG),SPEC_110,16,13
+GroupKFold_5_SpecimenID,2,train,Fabriano-Borgo (AN),SPEC_111,20,18
+GroupKFold_5_SpecimenID,2,train,Fabriano (AN),SPEC_112,14,12
+GroupKFold_5_SpecimenID,2,train,Fabriano (AN),SPEC_113,19,17
+GroupKFold_5_SpecimenID,2,train,Fabriano (AN),SPEC_114,18,16
+GroupKFold_5_SpecimenID,2,train,Fabriano (AN),SPEC_115,18,16
+GroupKFold_5_SpecimenID,2,train,Fabriano (AN),SPEC_117,16,13
+GroupKFold_5_SpecimenID,2,train,Fabriano (AN),SPEC_118,18,16
+GroupKFold_5_SpecimenID,2,train,Fabriano (AN),SPEC_120,17,15
+GroupKFold_5_SpecimenID,2,train,Fabriano (AN),SPEC_121,17,15
+GroupKFold_5_SpecimenID,2,train,Fabriano (AN),SPEC_122,17,15
+GroupKFold_5_SpecimenID,2,train,Nocera Umbra-Le Molina (PG),SPEC_123,13,10
+GroupKFold_5_SpecimenID,2,train,Firenze-Viale Guidoni,SPEC_126,24,20
+GroupKFold_5_SpecimenID,2,train,Firenze-Viale Guidoni,SPEC_127,23,20
+GroupKFold_5_SpecimenID,2,train,Firenze-Viale Guidoni,SPEC_128,23,21
+GroupKFold_5_SpecimenID,2,train,Firenze-Viale Guidoni,SPEC_129,21,19
+GroupKFold_5_SpecimenID,2,train,Firenze-Viale Guidoni,SPEC_130,19,18
+GroupKFold_5_SpecimenID,2,train,Firenze-Viale Guidoni,SPEC_131,25,23
+GroupKFold_5_SpecimenID,2,train,Firenze-Viale Guidoni,SPEC_132,21,20
+GroupKFold_5_SpecimenID,2,train,Firenze-Viale Guidoni,SPEC_133,24,22
+GroupKFold_5_SpecimenID,2,train,Città di Castello (PG),SPEC_135,19,18
+GroupKFold_5_SpecimenID,2,train,Città di Castello (PG),SPEC_136,19,18
+GroupKFold_5_SpecimenID,2,train,Città di Castello (PG),SPEC_137,15,14
+GroupKFold_5_SpecimenID,2,train,Città di Castello (PG),SPEC_138,24,23
+GroupKFold_5_SpecimenID,2,train,Città di Castello (PG),SPEC_139,18,17
+GroupKFold_5_SpecimenID,2,train,San Colombano (FI),SPEC_140,10,10
+GroupKFold_5_SpecimenID,2,train,San Colombano (FI),SPEC_141,13,13
+GroupKFold_5_SpecimenID,2,train,Fortipiano-Bibbiena (AR),SPEC_143,14,14
+GroupKFold_5_SpecimenID,2,train,Fortipiano-Bibbiena (AR),SPEC_144,16,15
+GroupKFold_5_SpecimenID,2,train,Fortipiano-Bibbiena (AR),SPEC_146,16,15
+GroupKFold_5_SpecimenID,2,train,Osmannoro (FI),SPEC_147,12,12
+GroupKFold_5_SpecimenID,2,train,Castello (FI),SPEC_148,11,10
+GroupKFold_5_SpecimenID,2,train,Castello (FI),SPEC_149,11,10
+GroupKFold_5_SpecimenID,2,train,Castello (FI),SPEC_150,11,10
+GroupKFold_5_SpecimenID,2,train,Castello (FI),SPEC_151,10,8
+GroupKFold_5_SpecimenID,2,train,Dovadola (FC),SPEC_152,17,16
+GroupKFold_5_SpecimenID,2,train,Sommati (RI),SPEC_154,15,14
+GroupKFold_5_SpecimenID,2,train,Sommati (RI),SPEC_155,14,13
+GroupKFold_5_SpecimenID,2,train,Fabriano (AN),SPEC_156,18,17
+GroupKFold_5_SpecimenID,2,train,San Severino Marche (AN),SPEC_157,17,16
+GroupKFold_5_SpecimenID,2,train,Camerino - Vallicelle (MC),SPEC_159,18,17
+GroupKFold_5_SpecimenID,2,train,Apiro (MC),SPEC_160,18,17
+GroupKFold_5_SpecimenID,2,train,Apiro (MC),SPEC_161,17,16
+GroupKFold_5_SpecimenID,2,train,Sefro (MC),SPEC_163,16,15
+GroupKFold_5_SpecimenID,2,train,Castelraimondo (MC),SPEC_165,18,17
+GroupKFold_5_SpecimenID,2,train,Parco di S. Marta (Firenze),SPEC_168,16,15
+GroupKFold_5_SpecimenID,2,train,Sulmona (AQ),SPEC_169,17,16
+GroupKFold_5_SpecimenID,2,train,Roma,SPEC_170,17,17
+GroupKFold_5_SpecimenID,2,test,Fiume Secchia (MO),SPEC_009,20,20
+GroupKFold_5_SpecimenID,2,test,Senigallia (AN),SPEC_016,19,18
+GroupKFold_5_SpecimenID,2,test,Senigallia (AN),SPEC_017,14,12
+GroupKFold_5_SpecimenID,2,test,Senigallia (AN),SPEC_023,20,19
+GroupKFold_5_SpecimenID,2,test,Senigallia (AN),SPEC_025,18,17
+GroupKFold_5_SpecimenID,2,test,Pozza-Cortine di Nave (BS),SPEC_029,17,16
+GroupKFold_5_SpecimenID,2,test,Spinello (FC),SPEC_045,21,20
+GroupKFold_5_SpecimenID,2,test,Tempera (AQ),SPEC_051,23,23
+GroupKFold_5_SpecimenID,2,test,Passo Varano (AN),SPEC_053,16,15
+GroupKFold_5_SpecimenID,2,test,Arpino-Via Bove (FR),SPEC_059,15,12
+GroupKFold_5_SpecimenID,2,test,Arpino-Via Bove (FR),SPEC_062,17,16
+GroupKFold_5_SpecimenID,2,test,Scortichino (FE),SPEC_064,14,13
+GroupKFold_5_SpecimenID,2,test,Paludi-Celano (AQ),SPEC_070,18,18
+GroupKFold_5_SpecimenID,2,test,San Clemente-Castiglione a Casauria (PE),SPEC_072,20,19
+GroupKFold_5_SpecimenID,2,test,San Gimignano (SI),SPEC_075,19,18
+GroupKFold_5_SpecimenID,2,test,Mirabello (FE),SPEC_078,16,15
+GroupKFold_5_SpecimenID,2,test,San Carlo (FE),SPEC_082,17,16
+GroupKFold_5_SpecimenID,2,test,Città di Castello (PG),SPEC_095,12,11
+GroupKFold_5_SpecimenID,2,test,Offida (AP),SPEC_100,18,17
+GroupKFold_5_SpecimenID,2,test,Serra De' Conti (AN),SPEC_104,16,15
+GroupKFold_5_SpecimenID,2,test,Gatteo (FC),SPEC_107,17,16
+GroupKFold_5_SpecimenID,2,test,Fabriano (AN),SPEC_116,25,22
+GroupKFold_5_SpecimenID,2,test,Fabriano (AN),SPEC_119,15,13
+GroupKFold_5_SpecimenID,2,test,Nocera Umbra-Isola (PG),SPEC_124,22,19
+GroupKFold_5_SpecimenID,2,test,Città di Castello (PG),SPEC_134,21,19
+GroupKFold_5_SpecimenID,2,test,San Colombano (FI),SPEC_142,12,12
+GroupKFold_5_SpecimenID,2,test,Fortipiano-Bibbiena (AR),SPEC_145,19,16
+GroupKFold_5_SpecimenID,2,test,Dovadola (FC),SPEC_153,17,16
+GroupKFold_5_SpecimenID,2,test,San Severino Marche (AN),SPEC_158,16,15
+GroupKFold_5_SpecimenID,2,test,Sefro (MC),SPEC_164,20,19
+GroupKFold_5_SpecimenID,2,test,Esanatoglia (MC),SPEC_166,15,14
+GroupKFold_5_SpecimenID,2,test,Ponte Vespucci (Firenze),SPEC_167,17,15
+GroupKFold_5_SpecimenID,3,train,Torrente Parma (PR),SPEC_001,20,20
+GroupKFold_5_SpecimenID,3,train,Torrente Parma (PR),SPEC_002,20,19
+GroupKFold_5_SpecimenID,3,train,Torrente Parma (PR),SPEC_003,21,20
+GroupKFold_5_SpecimenID,3,train,Torrente Parma (PR),SPEC_004,20,19
+GroupKFold_5_SpecimenID,3,train,Fiume Enza (PR),SPEC_006,21,20
+GroupKFold_5_SpecimenID,3,train,Fiume Panaro (MO),SPEC_007,13,12
+GroupKFold_5_SpecimenID,3,train,Fiume Panaro (MO),SPEC_008,21,21
+GroupKFold_5_SpecimenID,3,train,Fiume Secchia (MO),SPEC_009,20,20
+GroupKFold_5_SpecimenID,3,train,Senigallia (AN),SPEC_011,8,7
+GroupKFold_5_SpecimenID,3,train,Senigallia (AN),SPEC_012,18,17
+GroupKFold_5_SpecimenID,3,train,Senigallia (AN),SPEC_013,17,15
+GroupKFold_5_SpecimenID,3,train,Senigallia (AN),SPEC_014,20,18
+GroupKFold_5_SpecimenID,3,train,Senigallia (AN),SPEC_015,20,19
+GroupKFold_5_SpecimenID,3,train,Senigallia (AN),SPEC_016,19,18
+GroupKFold_5_SpecimenID,3,train,Senigallia (AN),SPEC_017,14,12
+GroupKFold_5_SpecimenID,3,train,Senigallia (AN),SPEC_018,20,20
+GroupKFold_5_SpecimenID,3,train,Senigallia (AN),SPEC_022,14,14
+GroupKFold_5_SpecimenID,3,train,Senigallia (AN),SPEC_023,20,19
+GroupKFold_5_SpecimenID,3,train,Senigallia (AN),SPEC_025,18,17
+GroupKFold_5_SpecimenID,3,train,Provaglio-Montecolino (BS),SPEC_026,15,14
+GroupKFold_5_SpecimenID,3,train,Provaglio-Montecolino (BS),SPEC_027,16,15
+GroupKFold_5_SpecimenID,3,train,Cortefranca (BS),SPEC_028,13,13
+GroupKFold_5_SpecimenID,3,train,Pozza-Cortine di Nave (BS),SPEC_029,17,16
+GroupKFold_5_SpecimenID,3,train,Pozza-Cortine di Nave (BS),SPEC_030,20,20
+GroupKFold_5_SpecimenID,3,train,Provaglio-Spinella (BS),SPEC_032,14,14
+GroupKFold_5_SpecimenID,3,train,Provaglio-Berlucchi (BS),SPEC_033,16,16
+GroupKFold_5_SpecimenID,3,train,Bellaria (RN),SPEC_035,14,13
+GroupKFold_5_SpecimenID,3,train,Bellaria (RN),SPEC_036,16,14
+GroupKFold_5_SpecimenID,3,train,Bellaria (RN),SPEC_038,23,20
+GroupKFold_5_SpecimenID,3,train,Bellaria (RN),SPEC_039,19,16
+GroupKFold_5_SpecimenID,3,train,Bellaria (RN),SPEC_040,18,17
+GroupKFold_5_SpecimenID,3,train,Misano Adriatico (RN),SPEC_041,18,17
+GroupKFold_5_SpecimenID,3,train,Misano Adriatico (RN),SPEC_042,19,18
+GroupKFold_5_SpecimenID,3,train,Spinello (FC),SPEC_044,17,16
+GroupKFold_5_SpecimenID,3,train,Spinello (FC),SPEC_045,21,20
+GroupKFold_5_SpecimenID,3,train,Spinello (FC),SPEC_046,23,22
+GroupKFold_5_SpecimenID,3,train,Spinello (FC),SPEC_047,19,18
+GroupKFold_5_SpecimenID,3,train,Spinello (FC),SPEC_048,23,22
+GroupKFold_5_SpecimenID,3,train,Villa Salviati (FI),SPEC_049,20,19
+GroupKFold_5_SpecimenID,3,train,Villa Salviati (FI),SPEC_050,20,19
+GroupKFold_5_SpecimenID,3,train,Tempera (AQ),SPEC_051,23,23
+GroupKFold_5_SpecimenID,3,train,Roio Piano (AQ),SPEC_052,18,18
+GroupKFold_5_SpecimenID,3,train,Passo Varano (AN),SPEC_053,16,15
+GroupKFold_5_SpecimenID,3,train,Passo Varano (AN),SPEC_054,17,16
+GroupKFold_5_SpecimenID,3,train,Terni-Rieti S.S. 79 (RI),SPEC_056,17,16
+GroupKFold_5_SpecimenID,3,train,Terni-Rieti S.S. 79 (RI),SPEC_057,16,15
+GroupKFold_5_SpecimenID,3,train,Arpino-Via Bove (FR),SPEC_059,15,12
+GroupKFold_5_SpecimenID,3,train,Arpino-Via Bove (FR),SPEC_060,16,15
+GroupKFold_5_SpecimenID,3,train,Arpino-Via Bove (FR),SPEC_062,17,16
+GroupKFold_5_SpecimenID,3,train,Scortichino (FE),SPEC_064,14,13
+GroupKFold_5_SpecimenID,3,train,Scortichino (FE),SPEC_065,15,14
+GroupKFold_5_SpecimenID,3,train,Scortichino (FE),SPEC_066,17,16
+GroupKFold_5_SpecimenID,3,train,Scortichino (FE),SPEC_067,17,16
+GroupKFold_5_SpecimenID,3,train,Corfinio (AQ),SPEC_069,21,21
+GroupKFold_5_SpecimenID,3,train,Paludi-Celano (AQ),SPEC_070,18,18
+GroupKFold_5_SpecimenID,3,train,Paludi-Celano (AQ),SPEC_071,18,17
+GroupKFold_5_SpecimenID,3,train,San Clemente-Castiglione a Casauria (PE),SPEC_072,20,19
+GroupKFold_5_SpecimenID,3,train,San Gimignano (SI),SPEC_073,16,15
+GroupKFold_5_SpecimenID,3,train,San Gimignano (SI),SPEC_075,19,18
+GroupKFold_5_SpecimenID,3,train,Mirabello (FE),SPEC_077,15,14
+GroupKFold_5_SpecimenID,3,train,Mirabello (FE),SPEC_078,16,15
+GroupKFold_5_SpecimenID,3,train,Mirabello (FE),SPEC_079,17,16
+GroupKFold_5_SpecimenID,3,train,Mirabello (FE),SPEC_080,18,17
+GroupKFold_5_SpecimenID,3,train,San Carlo (FE),SPEC_082,17,16
+GroupKFold_5_SpecimenID,3,train,San Carlo (FE),SPEC_083,18,17
+GroupKFold_5_SpecimenID,3,train,Città di Castello (PG),SPEC_084,15,14
+GroupKFold_5_SpecimenID,3,train,Città di Castello (PG),SPEC_085,17,14
+GroupKFold_5_SpecimenID,3,train,Città di Castello (PG),SPEC_086,16,15
+GroupKFold_5_SpecimenID,3,train,Città di Castello (PG),SPEC_087,16,15
+GroupKFold_5_SpecimenID,3,train,Città di Castello (PG),SPEC_088,16,16
+GroupKFold_5_SpecimenID,3,train,Città di Castello (PG),SPEC_089,21,21
+GroupKFold_5_SpecimenID,3,train,Città di Castello (PG),SPEC_090,23,23
+GroupKFold_5_SpecimenID,3,train,Città di Castello (PG),SPEC_092,17,15
+GroupKFold_5_SpecimenID,3,train,Città di Castello (PG),SPEC_093,17,15
+GroupKFold_5_SpecimenID,3,train,Città di Castello (PG),SPEC_095,12,11
+GroupKFold_5_SpecimenID,3,train,Città di Castello (PG),SPEC_096,20,19
+GroupKFold_5_SpecimenID,3,train,Offida (AP),SPEC_100,18,17
+GroupKFold_5_SpecimenID,3,train,Offida (AP),SPEC_101,20,19
+GroupKFold_5_SpecimenID,3,train,Offida (AP),SPEC_102,20,19
+GroupKFold_5_SpecimenID,3,train,Serra De' Conti (AN),SPEC_104,16,15
+GroupKFold_5_SpecimenID,3,train,Gatteo (FC),SPEC_105,14,13
+GroupKFold_5_SpecimenID,3,train,Gatteo (FC),SPEC_106,12,11
+GroupKFold_5_SpecimenID,3,train,Gatteo (FC),SPEC_107,17,16
+GroupKFold_5_SpecimenID,3,train,Gatteo (FC),SPEC_108,8,7
+GroupKFold_5_SpecimenID,3,train,Nocera Scalo (PG),SPEC_110,16,13
+GroupKFold_5_SpecimenID,3,train,Fabriano (AN),SPEC_112,14,12
+GroupKFold_5_SpecimenID,3,train,Fabriano (AN),SPEC_113,19,17
+GroupKFold_5_SpecimenID,3,train,Fabriano (AN),SPEC_114,18,16
+GroupKFold_5_SpecimenID,3,train,Fabriano (AN),SPEC_115,18,16
+GroupKFold_5_SpecimenID,3,train,Fabriano (AN),SPEC_116,25,22
+GroupKFold_5_SpecimenID,3,train,Fabriano (AN),SPEC_117,16,13
+GroupKFold_5_SpecimenID,3,train,Fabriano (AN),SPEC_118,18,16
+GroupKFold_5_SpecimenID,3,train,Fabriano (AN),SPEC_119,15,13
+GroupKFold_5_SpecimenID,3,train,Fabriano (AN),SPEC_120,17,15
+GroupKFold_5_SpecimenID,3,train,Fabriano (AN),SPEC_121,17,15
+GroupKFold_5_SpecimenID,3,train,Fabriano (AN),SPEC_122,17,15
+GroupKFold_5_SpecimenID,3,train,Nocera Umbra-Le Molina (PG),SPEC_123,13,10
+GroupKFold_5_SpecimenID,3,train,Nocera Umbra-Isola (PG),SPEC_124,22,19
+GroupKFold_5_SpecimenID,3,train,Firenze-Viale Guidoni,SPEC_126,24,20
+GroupKFold_5_SpecimenID,3,train,Firenze-Viale Guidoni,SPEC_127,23,20
+GroupKFold_5_SpecimenID,3,train,Firenze-Viale Guidoni,SPEC_128,23,21
+GroupKFold_5_SpecimenID,3,train,Firenze-Viale Guidoni,SPEC_129,21,19
+GroupKFold_5_SpecimenID,3,train,Firenze-Viale Guidoni,SPEC_130,19,18
+GroupKFold_5_SpecimenID,3,train,Firenze-Viale Guidoni,SPEC_131,25,23
+GroupKFold_5_SpecimenID,3,train,Firenze-Viale Guidoni,SPEC_133,24,22
+GroupKFold_5_SpecimenID,3,train,Città di Castello (PG),SPEC_134,21,19
+GroupKFold_5_SpecimenID,3,train,Città di Castello (PG),SPEC_135,19,18
+GroupKFold_5_SpecimenID,3,train,Città di Castello (PG),SPEC_137,15,14
+GroupKFold_5_SpecimenID,3,train,San Colombano (FI),SPEC_140,10,10
+GroupKFold_5_SpecimenID,3,train,San Colombano (FI),SPEC_142,12,12
+GroupKFold_5_SpecimenID,3,train,Fortipiano-Bibbiena (AR),SPEC_143,14,14
+GroupKFold_5_SpecimenID,3,train,Fortipiano-Bibbiena (AR),SPEC_144,16,15
+GroupKFold_5_SpecimenID,3,train,Fortipiano-Bibbiena (AR),SPEC_145,19,16
+GroupKFold_5_SpecimenID,3,train,Osmannoro (FI),SPEC_147,12,12
+GroupKFold_5_SpecimenID,3,train,Castello (FI),SPEC_148,11,10
+GroupKFold_5_SpecimenID,3,train,Castello (FI),SPEC_149,11,10
+GroupKFold_5_SpecimenID,3,train,Dovadola (FC),SPEC_153,17,16
+GroupKFold_5_SpecimenID,3,train,Sommati (RI),SPEC_155,14,13
+GroupKFold_5_SpecimenID,3,train,Fabriano (AN),SPEC_156,18,17
+GroupKFold_5_SpecimenID,3,train,San Severino Marche (AN),SPEC_157,17,16
+GroupKFold_5_SpecimenID,3,train,San Severino Marche (AN),SPEC_158,16,15
+GroupKFold_5_SpecimenID,3,train,Camerino - Vallicelle (MC),SPEC_159,18,17
+GroupKFold_5_SpecimenID,3,train,Apiro (MC),SPEC_160,18,17
+GroupKFold_5_SpecimenID,3,train,Apiro (MC),SPEC_161,17,16
+GroupKFold_5_SpecimenID,3,train,Sefro (MC),SPEC_163,16,15
+GroupKFold_5_SpecimenID,3,train,Sefro (MC),SPEC_164,20,19
+GroupKFold_5_SpecimenID,3,train,Esanatoglia (MC),SPEC_166,15,14
+GroupKFold_5_SpecimenID,3,train,Ponte Vespucci (Firenze),SPEC_167,17,15
+GroupKFold_5_SpecimenID,3,train,Parco di S. Marta (Firenze),SPEC_168,16,15
+GroupKFold_5_SpecimenID,3,train,Sulmona (AQ),SPEC_169,17,16
+GroupKFold_5_SpecimenID,3,train,Roma,SPEC_170,17,17
+GroupKFold_5_SpecimenID,3,test,Torrente Parma (PR),SPEC_005,20,19
+GroupKFold_5_SpecimenID,3,test,Fiume Olona (LO),SPEC_010,24,23
+GroupKFold_5_SpecimenID,3,test,Senigallia (AN),SPEC_019,22,20
+GroupKFold_5_SpecimenID,3,test,Senigallia (AN),SPEC_020,20,19
+GroupKFold_5_SpecimenID,3,test,Senigallia (AN),SPEC_021,17,15
+GroupKFold_5_SpecimenID,3,test,Senigallia (AN),SPEC_024,18,18
+GroupKFold_5_SpecimenID,3,test,Provaglio-Spinella (BS),SPEC_031,13,13
+GroupKFold_5_SpecimenID,3,test,Provaglio-Berlucchi (BS),SPEC_034,15,14
+GroupKFold_5_SpecimenID,3,test,Bellaria (RN),SPEC_037,16,15
+GroupKFold_5_SpecimenID,3,test,Misano Adriatico (RN),SPEC_043,21,20
+GroupKFold_5_SpecimenID,3,test,Arpino-Via Bove (FR),SPEC_058,17,16
+GroupKFold_5_SpecimenID,3,test,Arpino-Via Bove (FR),SPEC_061,20,19
+GroupKFold_5_SpecimenID,3,test,Scortichino (FE),SPEC_063,14,14
+GroupKFold_5_SpecimenID,3,test,Sant'Eusanio (AQ),SPEC_068,18,17
+GroupKFold_5_SpecimenID,3,test,San Gimignano (SI),SPEC_074,19,18
+GroupKFold_5_SpecimenID,3,test,Mirabello (FE),SPEC_076,16,15
+GroupKFold_5_SpecimenID,3,test,San Carlo (FE),SPEC_081,17,16
+GroupKFold_5_SpecimenID,3,test,Città di Castello (PG),SPEC_091,18,18
+GroupKFold_5_SpecimenID,3,test,Città di Castello (PG),SPEC_094,17,15
+GroupKFold_5_SpecimenID,3,test,Cagli (PU),SPEC_099,15,14
+GroupKFold_5_SpecimenID,3,test,Offida (AP),SPEC_103,16,14
+GroupKFold_5_SpecimenID,3,test,Fabriano-Borgo (AN),SPEC_111,20,18
+GroupKFold_5_SpecimenID,3,test,Firenze-Viale Guidoni,SPEC_132,21,20
+GroupKFold_5_SpecimenID,3,test,Città di Castello (PG),SPEC_136,19,18
+GroupKFold_5_SpecimenID,3,test,Città di Castello (PG),SPEC_138,24,23
+GroupKFold_5_SpecimenID,3,test,Città di Castello (PG),SPEC_139,18,17
+GroupKFold_5_SpecimenID,3,test,San Colombano (FI),SPEC_141,13,13
+GroupKFold_5_SpecimenID,3,test,Fortipiano-Bibbiena (AR),SPEC_146,16,15
+GroupKFold_5_SpecimenID,3,test,Castello (FI),SPEC_150,11,10
+GroupKFold_5_SpecimenID,3,test,Castello (FI),SPEC_151,10,8
+GroupKFold_5_SpecimenID,3,test,Dovadola (FC),SPEC_152,17,16
+GroupKFold_5_SpecimenID,3,test,Sommati (RI),SPEC_154,15,14
+GroupKFold_5_SpecimenID,3,test,Castelraimondo (MC),SPEC_165,18,17
+GroupKFold_5_SpecimenID,4,train,Torrente Parma (PR),SPEC_001,20,20
+GroupKFold_5_SpecimenID,4,train,Torrente Parma (PR),SPEC_002,20,19
+GroupKFold_5_SpecimenID,4,train,Torrente Parma (PR),SPEC_003,21,20
+GroupKFold_5_SpecimenID,4,train,Torrente Parma (PR),SPEC_005,20,19
+GroupKFold_5_SpecimenID,4,train,Fiume Enza (PR),SPEC_006,21,20
+GroupKFold_5_SpecimenID,4,train,Fiume Panaro (MO),SPEC_007,13,12
+GroupKFold_5_SpecimenID,4,train,Fiume Secchia (MO),SPEC_009,20,20
+GroupKFold_5_SpecimenID,4,train,Fiume Olona (LO),SPEC_010,24,23
+GroupKFold_5_SpecimenID,4,train,Senigallia (AN),SPEC_011,8,7
+GroupKFold_5_SpecimenID,4,train,Senigallia (AN),SPEC_014,20,18
+GroupKFold_5_SpecimenID,4,train,Senigallia (AN),SPEC_015,20,19
+GroupKFold_5_SpecimenID,4,train,Senigallia (AN),SPEC_016,19,18
+GroupKFold_5_SpecimenID,4,train,Senigallia (AN),SPEC_017,14,12
+GroupKFold_5_SpecimenID,4,train,Senigallia (AN),SPEC_019,22,20
+GroupKFold_5_SpecimenID,4,train,Senigallia (AN),SPEC_020,20,19
+GroupKFold_5_SpecimenID,4,train,Senigallia (AN),SPEC_021,17,15
+GroupKFold_5_SpecimenID,4,train,Senigallia (AN),SPEC_022,14,14
+GroupKFold_5_SpecimenID,4,train,Senigallia (AN),SPEC_023,20,19
+GroupKFold_5_SpecimenID,4,train,Senigallia (AN),SPEC_024,18,18
+GroupKFold_5_SpecimenID,4,train,Senigallia (AN),SPEC_025,18,17
+GroupKFold_5_SpecimenID,4,train,Provaglio-Montecolino (BS),SPEC_027,16,15
+GroupKFold_5_SpecimenID,4,train,Pozza-Cortine di Nave (BS),SPEC_029,17,16
+GroupKFold_5_SpecimenID,4,train,Pozza-Cortine di Nave (BS),SPEC_030,20,20
+GroupKFold_5_SpecimenID,4,train,Provaglio-Spinella (BS),SPEC_031,13,13
+GroupKFold_5_SpecimenID,4,train,Provaglio-Spinella (BS),SPEC_032,14,14
+GroupKFold_5_SpecimenID,4,train,Provaglio-Berlucchi (BS),SPEC_033,16,16
+GroupKFold_5_SpecimenID,4,train,Provaglio-Berlucchi (BS),SPEC_034,15,14
+GroupKFold_5_SpecimenID,4,train,Bellaria (RN),SPEC_037,16,15
+GroupKFold_5_SpecimenID,4,train,Bellaria (RN),SPEC_038,23,20
+GroupKFold_5_SpecimenID,4,train,Bellaria (RN),SPEC_039,19,16
+GroupKFold_5_SpecimenID,4,train,Bellaria (RN),SPEC_040,18,17
+GroupKFold_5_SpecimenID,4,train,Misano Adriatico (RN),SPEC_041,18,17
+GroupKFold_5_SpecimenID,4,train,Misano Adriatico (RN),SPEC_042,19,18
+GroupKFold_5_SpecimenID,4,train,Misano Adriatico (RN),SPEC_043,21,20
+GroupKFold_5_SpecimenID,4,train,Spinello (FC),SPEC_044,17,16
+GroupKFold_5_SpecimenID,4,train,Spinello (FC),SPEC_045,21,20
+GroupKFold_5_SpecimenID,4,train,Spinello (FC),SPEC_046,23,22
+GroupKFold_5_SpecimenID,4,train,Villa Salviati (FI),SPEC_049,20,19
+GroupKFold_5_SpecimenID,4,train,Tempera (AQ),SPEC_051,23,23
+GroupKFold_5_SpecimenID,4,train,Passo Varano (AN),SPEC_053,16,15
+GroupKFold_5_SpecimenID,4,train,Passo Varano (AN),SPEC_054,17,16
+GroupKFold_5_SpecimenID,4,train,Terni-Rieti S.S. 79 (RI),SPEC_057,16,15
+GroupKFold_5_SpecimenID,4,train,Arpino-Via Bove (FR),SPEC_058,17,16
+GroupKFold_5_SpecimenID,4,train,Arpino-Via Bove (FR),SPEC_059,15,12
+GroupKFold_5_SpecimenID,4,train,Arpino-Via Bove (FR),SPEC_060,16,15
+GroupKFold_5_SpecimenID,4,train,Arpino-Via Bove (FR),SPEC_061,20,19
+GroupKFold_5_SpecimenID,4,train,Arpino-Via Bove (FR),SPEC_062,17,16
+GroupKFold_5_SpecimenID,4,train,Scortichino (FE),SPEC_063,14,14
+GroupKFold_5_SpecimenID,4,train,Scortichino (FE),SPEC_064,14,13
+GroupKFold_5_SpecimenID,4,train,Scortichino (FE),SPEC_065,15,14
+GroupKFold_5_SpecimenID,4,train,Scortichino (FE),SPEC_066,17,16
+GroupKFold_5_SpecimenID,4,train,Scortichino (FE),SPEC_067,17,16
+GroupKFold_5_SpecimenID,4,train,Sant'Eusanio (AQ),SPEC_068,18,17
+GroupKFold_5_SpecimenID,4,train,Corfinio (AQ),SPEC_069,21,21
+GroupKFold_5_SpecimenID,4,train,Paludi-Celano (AQ),SPEC_070,18,18
+GroupKFold_5_SpecimenID,4,train,Paludi-Celano (AQ),SPEC_071,18,17
+GroupKFold_5_SpecimenID,4,train,San Clemente-Castiglione a Casauria (PE),SPEC_072,20,19
+GroupKFold_5_SpecimenID,4,train,San Gimignano (SI),SPEC_074,19,18
+GroupKFold_5_SpecimenID,4,train,San Gimignano (SI),SPEC_075,19,18
+GroupKFold_5_SpecimenID,4,train,Mirabello (FE),SPEC_076,16,15
+GroupKFold_5_SpecimenID,4,train,Mirabello (FE),SPEC_077,15,14
+GroupKFold_5_SpecimenID,4,train,Mirabello (FE),SPEC_078,16,15
+GroupKFold_5_SpecimenID,4,train,Mirabello (FE),SPEC_080,18,17
+GroupKFold_5_SpecimenID,4,train,San Carlo (FE),SPEC_081,17,16
+GroupKFold_5_SpecimenID,4,train,San Carlo (FE),SPEC_082,17,16
+GroupKFold_5_SpecimenID,4,train,Città di Castello (PG),SPEC_085,17,14
+GroupKFold_5_SpecimenID,4,train,Città di Castello (PG),SPEC_086,16,15
+GroupKFold_5_SpecimenID,4,train,Città di Castello (PG),SPEC_087,16,15
+GroupKFold_5_SpecimenID,4,train,Città di Castello (PG),SPEC_089,21,21
+GroupKFold_5_SpecimenID,4,train,Città di Castello (PG),SPEC_090,23,23
+GroupKFold_5_SpecimenID,4,train,Città di Castello (PG),SPEC_091,18,18
+GroupKFold_5_SpecimenID,4,train,Città di Castello (PG),SPEC_092,17,15
+GroupKFold_5_SpecimenID,4,train,Città di Castello (PG),SPEC_094,17,15
+GroupKFold_5_SpecimenID,4,train,Città di Castello (PG),SPEC_095,12,11
+GroupKFold_5_SpecimenID,4,train,Città di Castello (PG),SPEC_096,20,19
+GroupKFold_5_SpecimenID,4,train,Cagli (PU),SPEC_099,15,14
+GroupKFold_5_SpecimenID,4,train,Offida (AP),SPEC_100,18,17
+GroupKFold_5_SpecimenID,4,train,Offida (AP),SPEC_101,20,19
+GroupKFold_5_SpecimenID,4,train,Offida (AP),SPEC_103,16,14
+GroupKFold_5_SpecimenID,4,train,Serra De' Conti (AN),SPEC_104,16,15
+GroupKFold_5_SpecimenID,4,train,Gatteo (FC),SPEC_105,14,13
+GroupKFold_5_SpecimenID,4,train,Gatteo (FC),SPEC_106,12,11
+GroupKFold_5_SpecimenID,4,train,Gatteo (FC),SPEC_107,17,16
+GroupKFold_5_SpecimenID,4,train,Gatteo (FC),SPEC_108,8,7
+GroupKFold_5_SpecimenID,4,train,Nocera Scalo (PG),SPEC_110,16,13
+GroupKFold_5_SpecimenID,4,train,Fabriano-Borgo (AN),SPEC_111,20,18
+GroupKFold_5_SpecimenID,4,train,Fabriano (AN),SPEC_112,14,12
+GroupKFold_5_SpecimenID,4,train,Fabriano (AN),SPEC_113,19,17
+GroupKFold_5_SpecimenID,4,train,Fabriano (AN),SPEC_114,18,16
+GroupKFold_5_SpecimenID,4,train,Fabriano (AN),SPEC_115,18,16
+GroupKFold_5_SpecimenID,4,train,Fabriano (AN),SPEC_116,25,22
+GroupKFold_5_SpecimenID,4,train,Fabriano (AN),SPEC_117,16,13
+GroupKFold_5_SpecimenID,4,train,Fabriano (AN),SPEC_119,15,13
+GroupKFold_5_SpecimenID,4,train,Fabriano (AN),SPEC_120,17,15
+GroupKFold_5_SpecimenID,4,train,Fabriano (AN),SPEC_121,17,15
+GroupKFold_5_SpecimenID,4,train,Nocera Umbra-Isola (PG),SPEC_124,22,19
+GroupKFold_5_SpecimenID,4,train,Firenze-Viale Guidoni,SPEC_126,24,20
+GroupKFold_5_SpecimenID,4,train,Firenze-Viale Guidoni,SPEC_127,23,20
+GroupKFold_5_SpecimenID,4,train,Firenze-Viale Guidoni,SPEC_130,19,18
+GroupKFold_5_SpecimenID,4,train,Firenze-Viale Guidoni,SPEC_131,25,23
+GroupKFold_5_SpecimenID,4,train,Firenze-Viale Guidoni,SPEC_132,21,20
+GroupKFold_5_SpecimenID,4,train,Città di Castello (PG),SPEC_134,21,19
+GroupKFold_5_SpecimenID,4,train,Città di Castello (PG),SPEC_136,19,18
+GroupKFold_5_SpecimenID,4,train,Città di Castello (PG),SPEC_138,24,23
+GroupKFold_5_SpecimenID,4,train,Città di Castello (PG),SPEC_139,18,17
+GroupKFold_5_SpecimenID,4,train,San Colombano (FI),SPEC_141,13,13
+GroupKFold_5_SpecimenID,4,train,San Colombano (FI),SPEC_142,12,12
+GroupKFold_5_SpecimenID,4,train,Fortipiano-Bibbiena (AR),SPEC_143,14,14
+GroupKFold_5_SpecimenID,4,train,Fortipiano-Bibbiena (AR),SPEC_145,19,16
+GroupKFold_5_SpecimenID,4,train,Fortipiano-Bibbiena (AR),SPEC_146,16,15
+GroupKFold_5_SpecimenID,4,train,Osmannoro (FI),SPEC_147,12,12
+GroupKFold_5_SpecimenID,4,train,Castello (FI),SPEC_148,11,10
+GroupKFold_5_SpecimenID,4,train,Castello (FI),SPEC_150,11,10
+GroupKFold_5_SpecimenID,4,train,Castello (FI),SPEC_151,10,8
+GroupKFold_5_SpecimenID,4,train,Dovadola (FC),SPEC_152,17,16
+GroupKFold_5_SpecimenID,4,train,Dovadola (FC),SPEC_153,17,16
+GroupKFold_5_SpecimenID,4,train,Sommati (RI),SPEC_154,15,14
+GroupKFold_5_SpecimenID,4,train,Sommati (RI),SPEC_155,14,13
+GroupKFold_5_SpecimenID,4,train,Fabriano (AN),SPEC_156,18,17
+GroupKFold_5_SpecimenID,4,train,San Severino Marche (AN),SPEC_157,17,16
+GroupKFold_5_SpecimenID,4,train,San Severino Marche (AN),SPEC_158,16,15
+GroupKFold_5_SpecimenID,4,train,Camerino - Vallicelle (MC),SPEC_159,18,17
+GroupKFold_5_SpecimenID,4,train,Apiro (MC),SPEC_161,17,16
+GroupKFold_5_SpecimenID,4,train,Sefro (MC),SPEC_163,16,15
+GroupKFold_5_SpecimenID,4,train,Sefro (MC),SPEC_164,20,19
+GroupKFold_5_SpecimenID,4,train,Castelraimondo (MC),SPEC_165,18,17
+GroupKFold_5_SpecimenID,4,train,Esanatoglia (MC),SPEC_166,15,14
+GroupKFold_5_SpecimenID,4,train,Ponte Vespucci (Firenze),SPEC_167,17,15
+GroupKFold_5_SpecimenID,4,train,Parco di S. Marta (Firenze),SPEC_168,16,15
+GroupKFold_5_SpecimenID,4,train,Sulmona (AQ),SPEC_169,17,16
+GroupKFold_5_SpecimenID,4,train,Roma,SPEC_170,17,17
+GroupKFold_5_SpecimenID,4,test,Torrente Parma (PR),SPEC_004,20,19
+GroupKFold_5_SpecimenID,4,test,Fiume Panaro (MO),SPEC_008,21,21
+GroupKFold_5_SpecimenID,4,test,Senigallia (AN),SPEC_012,18,17
+GroupKFold_5_SpecimenID,4,test,Senigallia (AN),SPEC_013,17,15
+GroupKFold_5_SpecimenID,4,test,Senigallia (AN),SPEC_018,20,20
+GroupKFold_5_SpecimenID,4,test,Provaglio-Montecolino (BS),SPEC_026,15,14
+GroupKFold_5_SpecimenID,4,test,Cortefranca (BS),SPEC_028,13,13
+GroupKFold_5_SpecimenID,4,test,Bellaria (RN),SPEC_035,14,13
+GroupKFold_5_SpecimenID,4,test,Bellaria (RN),SPEC_036,16,14
+GroupKFold_5_SpecimenID,4,test,Spinello (FC),SPEC_047,19,18
+GroupKFold_5_SpecimenID,4,test,Spinello (FC),SPEC_048,23,22
+GroupKFold_5_SpecimenID,4,test,Villa Salviati (FI),SPEC_050,20,19
+GroupKFold_5_SpecimenID,4,test,Roio Piano (AQ),SPEC_052,18,18
+GroupKFold_5_SpecimenID,4,test,Terni-Rieti S.S. 79 (RI),SPEC_056,17,16
+GroupKFold_5_SpecimenID,4,test,San Gimignano (SI),SPEC_073,16,15
+GroupKFold_5_SpecimenID,4,test,Mirabello (FE),SPEC_079,17,16
+GroupKFold_5_SpecimenID,4,test,San Carlo (FE),SPEC_083,18,17
+GroupKFold_5_SpecimenID,4,test,Città di Castello (PG),SPEC_084,15,14
+GroupKFold_5_SpecimenID,4,test,Città di Castello (PG),SPEC_088,16,16
+GroupKFold_5_SpecimenID,4,test,Città di Castello (PG),SPEC_093,17,15
+GroupKFold_5_SpecimenID,4,test,Offida (AP),SPEC_102,20,19
+GroupKFold_5_SpecimenID,4,test,Fabriano (AN),SPEC_118,18,16
+GroupKFold_5_SpecimenID,4,test,Fabriano (AN),SPEC_122,17,15
+GroupKFold_5_SpecimenID,4,test,Nocera Umbra-Le Molina (PG),SPEC_123,13,10
+GroupKFold_5_SpecimenID,4,test,Firenze-Viale Guidoni,SPEC_128,23,21
+GroupKFold_5_SpecimenID,4,test,Firenze-Viale Guidoni,SPEC_129,21,19
+GroupKFold_5_SpecimenID,4,test,Firenze-Viale Guidoni,SPEC_133,24,22
+GroupKFold_5_SpecimenID,4,test,Città di Castello (PG),SPEC_135,19,18
+GroupKFold_5_SpecimenID,4,test,Città di Castello (PG),SPEC_137,15,14
+GroupKFold_5_SpecimenID,4,test,San Colombano (FI),SPEC_140,10,10
+GroupKFold_5_SpecimenID,4,test,Fortipiano-Bibbiena (AR),SPEC_144,16,15
+GroupKFold_5_SpecimenID,4,test,Castello (FI),SPEC_149,11,10
+GroupKFold_5_SpecimenID,4,test,Apiro (MC),SPEC_160,18,17
+GroupKFold_5_SpecimenID,5,train,Torrente Parma (PR),SPEC_001,20,20
+GroupKFold_5_SpecimenID,5,train,Torrente Parma (PR),SPEC_003,21,20
+GroupKFold_5_SpecimenID,5,train,Torrente Parma (PR),SPEC_004,20,19
+GroupKFold_5_SpecimenID,5,train,Torrente Parma (PR),SPEC_005,20,19
+GroupKFold_5_SpecimenID,5,train,Fiume Panaro (MO),SPEC_008,21,21
+GroupKFold_5_SpecimenID,5,train,Fiume Secchia (MO),SPEC_009,20,20
+GroupKFold_5_SpecimenID,5,train,Fiume Olona (LO),SPEC_010,24,23
+GroupKFold_5_SpecimenID,5,train,Senigallia (AN),SPEC_011,8,7
+GroupKFold_5_SpecimenID,5,train,Senigallia (AN),SPEC_012,18,17
+GroupKFold_5_SpecimenID,5,train,Senigallia (AN),SPEC_013,17,15
+GroupKFold_5_SpecimenID,5,train,Senigallia (AN),SPEC_014,20,18
+GroupKFold_5_SpecimenID,5,train,Senigallia (AN),SPEC_016,19,18
+GroupKFold_5_SpecimenID,5,train,Senigallia (AN),SPEC_017,14,12
+GroupKFold_5_SpecimenID,5,train,Senigallia (AN),SPEC_018,20,20
+GroupKFold_5_SpecimenID,5,train,Senigallia (AN),SPEC_019,22,20
+GroupKFold_5_SpecimenID,5,train,Senigallia (AN),SPEC_020,20,19
+GroupKFold_5_SpecimenID,5,train,Senigallia (AN),SPEC_021,17,15
+GroupKFold_5_SpecimenID,5,train,Senigallia (AN),SPEC_022,14,14
+GroupKFold_5_SpecimenID,5,train,Senigallia (AN),SPEC_023,20,19
+GroupKFold_5_SpecimenID,5,train,Senigallia (AN),SPEC_024,18,18
+GroupKFold_5_SpecimenID,5,train,Senigallia (AN),SPEC_025,18,17
+GroupKFold_5_SpecimenID,5,train,Provaglio-Montecolino (BS),SPEC_026,15,14
+GroupKFold_5_SpecimenID,5,train,Provaglio-Montecolino (BS),SPEC_027,16,15
+GroupKFold_5_SpecimenID,5,train,Cortefranca (BS),SPEC_028,13,13
+GroupKFold_5_SpecimenID,5,train,Pozza-Cortine di Nave (BS),SPEC_029,17,16
+GroupKFold_5_SpecimenID,5,train,Pozza-Cortine di Nave (BS),SPEC_030,20,20
+GroupKFold_5_SpecimenID,5,train,Provaglio-Spinella (BS),SPEC_031,13,13
+GroupKFold_5_SpecimenID,5,train,Provaglio-Berlucchi (BS),SPEC_034,15,14
+GroupKFold_5_SpecimenID,5,train,Bellaria (RN),SPEC_035,14,13
+GroupKFold_5_SpecimenID,5,train,Bellaria (RN),SPEC_036,16,14
+GroupKFold_5_SpecimenID,5,train,Bellaria (RN),SPEC_037,16,15
+GroupKFold_5_SpecimenID,5,train,Bellaria (RN),SPEC_038,23,20
+GroupKFold_5_SpecimenID,5,train,Bellaria (RN),SPEC_039,19,16
+GroupKFold_5_SpecimenID,5,train,Bellaria (RN),SPEC_040,18,17
+GroupKFold_5_SpecimenID,5,train,Misano Adriatico (RN),SPEC_043,21,20
+GroupKFold_5_SpecimenID,5,train,Spinello (FC),SPEC_044,17,16
+GroupKFold_5_SpecimenID,5,train,Spinello (FC),SPEC_045,21,20
+GroupKFold_5_SpecimenID,5,train,Spinello (FC),SPEC_047,19,18
+GroupKFold_5_SpecimenID,5,train,Spinello (FC),SPEC_048,23,22
+GroupKFold_5_SpecimenID,5,train,Villa Salviati (FI),SPEC_050,20,19
+GroupKFold_5_SpecimenID,5,train,Tempera (AQ),SPEC_051,23,23
+GroupKFold_5_SpecimenID,5,train,Roio Piano (AQ),SPEC_052,18,18
+GroupKFold_5_SpecimenID,5,train,Passo Varano (AN),SPEC_053,16,15
+GroupKFold_5_SpecimenID,5,train,Terni-Rieti S.S. 79 (RI),SPEC_056,17,16
+GroupKFold_5_SpecimenID,5,train,Terni-Rieti S.S. 79 (RI),SPEC_057,16,15
+GroupKFold_5_SpecimenID,5,train,Arpino-Via Bove (FR),SPEC_058,17,16
+GroupKFold_5_SpecimenID,5,train,Arpino-Via Bove (FR),SPEC_059,15,12
+GroupKFold_5_SpecimenID,5,train,Arpino-Via Bove (FR),SPEC_061,20,19
+GroupKFold_5_SpecimenID,5,train,Arpino-Via Bove (FR),SPEC_062,17,16
+GroupKFold_5_SpecimenID,5,train,Scortichino (FE),SPEC_063,14,14
+GroupKFold_5_SpecimenID,5,train,Scortichino (FE),SPEC_064,14,13
+GroupKFold_5_SpecimenID,5,train,Scortichino (FE),SPEC_065,15,14
+GroupKFold_5_SpecimenID,5,train,Scortichino (FE),SPEC_066,17,16
+GroupKFold_5_SpecimenID,5,train,Sant'Eusanio (AQ),SPEC_068,18,17
+GroupKFold_5_SpecimenID,5,train,Corfinio (AQ),SPEC_069,21,21
+GroupKFold_5_SpecimenID,5,train,Paludi-Celano (AQ),SPEC_070,18,18
+GroupKFold_5_SpecimenID,5,train,Paludi-Celano (AQ),SPEC_071,18,17
+GroupKFold_5_SpecimenID,5,train,San Clemente-Castiglione a Casauria (PE),SPEC_072,20,19
+GroupKFold_5_SpecimenID,5,train,San Gimignano (SI),SPEC_073,16,15
+GroupKFold_5_SpecimenID,5,train,San Gimignano (SI),SPEC_074,19,18
+GroupKFold_5_SpecimenID,5,train,San Gimignano (SI),SPEC_075,19,18
+GroupKFold_5_SpecimenID,5,train,Mirabello (FE),SPEC_076,16,15
+GroupKFold_5_SpecimenID,5,train,Mirabello (FE),SPEC_078,16,15
+GroupKFold_5_SpecimenID,5,train,Mirabello (FE),SPEC_079,17,16
+GroupKFold_5_SpecimenID,5,train,San Carlo (FE),SPEC_081,17,16
+GroupKFold_5_SpecimenID,5,train,San Carlo (FE),SPEC_082,17,16
+GroupKFold_5_SpecimenID,5,train,San Carlo (FE),SPEC_083,18,17
+GroupKFold_5_SpecimenID,5,train,Città di Castello (PG),SPEC_084,15,14
+GroupKFold_5_SpecimenID,5,train,Città di Castello (PG),SPEC_085,17,14
+GroupKFold_5_SpecimenID,5,train,Città di Castello (PG),SPEC_086,16,15
+GroupKFold_5_SpecimenID,5,train,Città di Castello (PG),SPEC_088,16,16
+GroupKFold_5_SpecimenID,5,train,Città di Castello (PG),SPEC_090,23,23
+GroupKFold_5_SpecimenID,5,train,Città di Castello (PG),SPEC_091,18,18
+GroupKFold_5_SpecimenID,5,train,Città di Castello (PG),SPEC_093,17,15
+GroupKFold_5_SpecimenID,5,train,Città di Castello (PG),SPEC_094,17,15
+GroupKFold_5_SpecimenID,5,train,Città di Castello (PG),SPEC_095,12,11
+GroupKFold_5_SpecimenID,5,train,Città di Castello (PG),SPEC_096,20,19
+GroupKFold_5_SpecimenID,5,train,Cagli (PU),SPEC_099,15,14
+GroupKFold_5_SpecimenID,5,train,Offida (AP),SPEC_100,18,17
+GroupKFold_5_SpecimenID,5,train,Offida (AP),SPEC_102,20,19
+GroupKFold_5_SpecimenID,5,train,Offida (AP),SPEC_103,16,14
+GroupKFold_5_SpecimenID,5,train,Serra De' Conti (AN),SPEC_104,16,15
+GroupKFold_5_SpecimenID,5,train,Gatteo (FC),SPEC_105,14,13
+GroupKFold_5_SpecimenID,5,train,Gatteo (FC),SPEC_106,12,11
+GroupKFold_5_SpecimenID,5,train,Gatteo (FC),SPEC_107,17,16
+GroupKFold_5_SpecimenID,5,train,Nocera Scalo (PG),SPEC_110,16,13
+GroupKFold_5_SpecimenID,5,train,Fabriano-Borgo (AN),SPEC_111,20,18
+GroupKFold_5_SpecimenID,5,train,Fabriano (AN),SPEC_113,19,17
+GroupKFold_5_SpecimenID,5,train,Fabriano (AN),SPEC_114,18,16
+GroupKFold_5_SpecimenID,5,train,Fabriano (AN),SPEC_116,25,22
+GroupKFold_5_SpecimenID,5,train,Fabriano (AN),SPEC_118,18,16
+GroupKFold_5_SpecimenID,5,train,Fabriano (AN),SPEC_119,15,13
+GroupKFold_5_SpecimenID,5,train,Fabriano (AN),SPEC_120,17,15
+GroupKFold_5_SpecimenID,5,train,Fabriano (AN),SPEC_122,17,15
+GroupKFold_5_SpecimenID,5,train,Nocera Umbra-Le Molina (PG),SPEC_123,13,10
+GroupKFold_5_SpecimenID,5,train,Nocera Umbra-Isola (PG),SPEC_124,22,19
+GroupKFold_5_SpecimenID,5,train,Firenze-Viale Guidoni,SPEC_128,23,21
+GroupKFold_5_SpecimenID,5,train,Firenze-Viale Guidoni,SPEC_129,21,19
+GroupKFold_5_SpecimenID,5,train,Firenze-Viale Guidoni,SPEC_131,25,23
+GroupKFold_5_SpecimenID,5,train,Firenze-Viale Guidoni,SPEC_132,21,20
+GroupKFold_5_SpecimenID,5,train,Firenze-Viale Guidoni,SPEC_133,24,22
+GroupKFold_5_SpecimenID,5,train,Città di Castello (PG),SPEC_134,21,19
+GroupKFold_5_SpecimenID,5,train,Città di Castello (PG),SPEC_135,19,18
+GroupKFold_5_SpecimenID,5,train,Città di Castello (PG),SPEC_136,19,18
+GroupKFold_5_SpecimenID,5,train,Città di Castello (PG),SPEC_137,15,14
+GroupKFold_5_SpecimenID,5,train,Città di Castello (PG),SPEC_138,24,23
+GroupKFold_5_SpecimenID,5,train,Città di Castello (PG),SPEC_139,18,17
+GroupKFold_5_SpecimenID,5,train,San Colombano (FI),SPEC_140,10,10
+GroupKFold_5_SpecimenID,5,train,San Colombano (FI),SPEC_141,13,13
+GroupKFold_5_SpecimenID,5,train,San Colombano (FI),SPEC_142,12,12
+GroupKFold_5_SpecimenID,5,train,Fortipiano-Bibbiena (AR),SPEC_143,14,14
+GroupKFold_5_SpecimenID,5,train,Fortipiano-Bibbiena (AR),SPEC_144,16,15
+GroupKFold_5_SpecimenID,5,train,Fortipiano-Bibbiena (AR),SPEC_145,19,16
+GroupKFold_5_SpecimenID,5,train,Fortipiano-Bibbiena (AR),SPEC_146,16,15
+GroupKFold_5_SpecimenID,5,train,Osmannoro (FI),SPEC_147,12,12
+GroupKFold_5_SpecimenID,5,train,Castello (FI),SPEC_149,11,10
+GroupKFold_5_SpecimenID,5,train,Castello (FI),SPEC_150,11,10
+GroupKFold_5_SpecimenID,5,train,Castello (FI),SPEC_151,10,8
+GroupKFold_5_SpecimenID,5,train,Dovadola (FC),SPEC_152,17,16
+GroupKFold_5_SpecimenID,5,train,Dovadola (FC),SPEC_153,17,16
+GroupKFold_5_SpecimenID,5,train,Sommati (RI),SPEC_154,15,14
+GroupKFold_5_SpecimenID,5,train,Fabriano (AN),SPEC_156,18,17
+GroupKFold_5_SpecimenID,5,train,San Severino Marche (AN),SPEC_157,17,16
+GroupKFold_5_SpecimenID,5,train,San Severino Marche (AN),SPEC_158,16,15
+GroupKFold_5_SpecimenID,5,train,Apiro (MC),SPEC_160,18,17
+GroupKFold_5_SpecimenID,5,train,Sefro (MC),SPEC_163,16,15
+GroupKFold_5_SpecimenID,5,train,Sefro (MC),SPEC_164,20,19
+GroupKFold_5_SpecimenID,5,train,Castelraimondo (MC),SPEC_165,18,17
+GroupKFold_5_SpecimenID,5,train,Esanatoglia (MC),SPEC_166,15,14
+GroupKFold_5_SpecimenID,5,train,Ponte Vespucci (Firenze),SPEC_167,17,15
+GroupKFold_5_SpecimenID,5,train,Sulmona (AQ),SPEC_169,17,16
+GroupKFold_5_SpecimenID,5,test,Torrente Parma (PR),SPEC_002,20,19
+GroupKFold_5_SpecimenID,5,test,Fiume Enza (PR),SPEC_006,21,20
+GroupKFold_5_SpecimenID,5,test,Fiume Panaro (MO),SPEC_007,13,12
+GroupKFold_5_SpecimenID,5,test,Senigallia (AN),SPEC_015,20,19
+GroupKFold_5_SpecimenID,5,test,Provaglio-Spinella (BS),SPEC_032,14,14
+GroupKFold_5_SpecimenID,5,test,Provaglio-Berlucchi (BS),SPEC_033,16,16
+GroupKFold_5_SpecimenID,5,test,Misano Adriatico (RN),SPEC_041,18,17
+GroupKFold_5_SpecimenID,5,test,Misano Adriatico (RN),SPEC_042,19,18
+GroupKFold_5_SpecimenID,5,test,Spinello (FC),SPEC_046,23,22
+GroupKFold_5_SpecimenID,5,test,Villa Salviati (FI),SPEC_049,20,19
+GroupKFold_5_SpecimenID,5,test,Passo Varano (AN),SPEC_054,17,16
+GroupKFold_5_SpecimenID,5,test,Arpino-Via Bove (FR),SPEC_060,16,15
+GroupKFold_5_SpecimenID,5,test,Scortichino (FE),SPEC_067,17,16
+GroupKFold_5_SpecimenID,5,test,Mirabello (FE),SPEC_077,15,14
+GroupKFold_5_SpecimenID,5,test,Mirabello (FE),SPEC_080,18,17
+GroupKFold_5_SpecimenID,5,test,Città di Castello (PG),SPEC_087,16,15
+GroupKFold_5_SpecimenID,5,test,Città di Castello (PG),SPEC_089,21,21
+GroupKFold_5_SpecimenID,5,test,Città di Castello (PG),SPEC_092,17,15
+GroupKFold_5_SpecimenID,5,test,Offida (AP),SPEC_101,20,19
+GroupKFold_5_SpecimenID,5,test,Gatteo (FC),SPEC_108,8,7
+GroupKFold_5_SpecimenID,5,test,Fabriano (AN),SPEC_112,14,12
+GroupKFold_5_SpecimenID,5,test,Fabriano (AN),SPEC_115,18,16
+GroupKFold_5_SpecimenID,5,test,Fabriano (AN),SPEC_117,16,13
+GroupKFold_5_SpecimenID,5,test,Fabriano (AN),SPEC_121,17,15
+GroupKFold_5_SpecimenID,5,test,Firenze-Viale Guidoni,SPEC_126,24,20
+GroupKFold_5_SpecimenID,5,test,Firenze-Viale Guidoni,SPEC_127,23,20
+GroupKFold_5_SpecimenID,5,test,Firenze-Viale Guidoni,SPEC_130,19,18
+GroupKFold_5_SpecimenID,5,test,Castello (FI),SPEC_148,11,10
+GroupKFold_5_SpecimenID,5,test,Sommati (RI),SPEC_155,14,13
+GroupKFold_5_SpecimenID,5,test,Camerino - Vallicelle (MC),SPEC_159,18,17
+GroupKFold_5_SpecimenID,5,test,Apiro (MC),SPEC_161,17,16
+GroupKFold_5_SpecimenID,5,test,Parco di S. Marta (Firenze),SPEC_168,16,15
+GroupKFold_5_SpecimenID,5,test,Roma,SPEC_170,17,17
