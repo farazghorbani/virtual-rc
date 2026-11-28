@@ -11,4 +11,4 @@ Comparison of analytical baselines and the Physics-Constrained Ensemble across 5
 
 **Key Findings:**
 - Updated Ensemble achieves **48.93% reduction** in $G/G_{\max}$ MAE and **38.93% reduction** in $D$ MAE relative to Exact Darendeli (2001).
-- Damping ratio MAE of the Ensemble improved from **0.8477%** (simplified prior) to **0.8543%** (exact prior) with $R^2$ improving to **0.8805**.
+- Damping ratio MAE of the Ensemble shifted marginally from **0.8477%** (simplified prior) to **0.8543%** (exact prior), while $R^2$ improved from **0.8791** to **0.8805**.

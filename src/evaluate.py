@@ -840,7 +840,7 @@ def generate_darendeli_comparison_table(
         f.write("\n")
         f.write(f"**Key Findings:**\n")
         f.write(f"- Updated Ensemble achieves **{red_gg_ens:.2f}% reduction** in $G/G_{{\\max}}$ MAE and **{red_d_ens:.2f}% reduction** in $D$ MAE relative to Exact Darendeli (2001).\n")
-        f.write(f"- Damping ratio MAE of the Ensemble improved from **{mae_d_prev:.4f}%** (simplified prior) to **{mae_d_ens:.4f}%** (exact prior) with $R^2$ improving to **{r2_d_ens:.4f}**.\n")
+        f.write(f"- Damping ratio MAE of the Ensemble shifted marginally from **{mae_d_prev:.4f}%** (simplified prior) to **{mae_d_ens:.4f}%** (exact prior), while $R^2$ improved from **{r2_d_prev:.4f}** to **{r2_d_ens:.4f}**.\n")
     logger.info(f"Saved Darendeli comparison Markdown to: {md_path}")
 
     return comp_df
