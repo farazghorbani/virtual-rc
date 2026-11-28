@@ -67,8 +67,8 @@ $$\mathcal{L} = \mathcal{L}_{\text{Huber}}(G/G_{\max}) + \lambda_D \mathcal{L}_{
 with AdamW, Cosine Annealing learning rate schedule, and early stopping.
 
 ### 3. Normalized Residual Reconstruction
-$$\widehat{\left(\frac{G}{G_{\max}}\right)} = \text{clip}\left(\left(\frac{G}{G_{\max}}\right)_{\text{Dar}} + \Delta\widehat{\left(\frac{G}{G_{\max}}\right)}, \; 0.01, \; 1.0\right)$$
-$$\hat{D} = \max\left(D_{\text{Dar}} + \Delta\hat{D}, \; 0.0\right)$$
+$$\widehat{\left(\frac{G}{G_{\max}}\right)} = \text{clip}\left(\left(\frac{G}{G_{\max}}\right)_{\text{Dar}} + \Delta\widehat{\left(\frac{G}{G_{\max}}\right)}, 0.01, 1.0\right)$$
+$$\hat{D} = \max\left(D_{\text{Dar}} + \Delta\hat{D}, 0.0\right)$$
 $$\hat{G}_{\text{anchored}}(\gamma) = \widehat{\left(\frac{G}{G_{\max}}\right)}(\gamma) \times G_{\max}$$
 
 ---
@@ -104,7 +104,7 @@ The cleaned dataset and custom lab templates adhere to the following schema:
 ### 1. Installation
 Clone the repository and install dependencies:
 ```bash
-git clone https://github.com/your-username/virtual-rc.git
+git clone https://github.com/farazghorbani/virtual-rc.git
 cd virtual-rc
 pip install -r requirements.txt
 ```
