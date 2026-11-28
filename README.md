@@ -4,72 +4,147 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Code Style: Black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
 
-> **Solution 1: Normalized Modulus Reduction ($G/G_{\max}$) and Material Damping ($D$) Surrogate Modeling for Seismic Site Response Analysis (DEEPSOIL / PLAXIS / SHAKE).**
+> **Solution 1: Normalized Modulus Reduction ($`G/G_{\max}`$) and Material Damping ($D$) Surrogate Modeling for Seismic Site Response Analysis (DEEPSOIL / PLAXIS / SHAKE).**
 
 ---
 
 ## 📌 Overview
 
-In seismic geotechnical engineering and numerical site response codes (such as **DEEPSOIL**, **PLAXIS**, and **SHAKE**), non-linear soil response is driven by the **Normalized Modulus Reduction curve** $G(\gamma)/G_{\max}$ and the **Material Damping curve** $D(\gamma)$. Predicting the normalized curve eliminates site-to-site absolute modulus dispersion, cleanly decouples dynamic stiffness degradation from low-strain elastic stiffness, and enables seamless anchoring to in-situ field shear wave velocity measurements:
-$$G_{\max} = \rho V_s^2$$
+In seismic geotechnical engineering and numerical site response codes (such as **DEEPSOIL**, **PLAXIS**, and **SHAKE**), non-linear soil response is driven by the **Normalized Modulus Reduction curve** $`G(\gamma)/G_{\max}`$ and the **Material Damping curve** $D(\gamma)$. Predicting the normalized curve eliminates site-to-site absolute modulus dispersion, cleanly decouples dynamic stiffness degradation from low-strain elastic stiffness, and enables seamless anchoring to in-situ field shear wave velocity measurements:
+
+$$
+G_{\max} = \rho V_s^2
+$$
 
 `Virtual-RC` provides an end-to-end physics-guided surrogate architecture:
-1. **Specimen-Level $G_{\max}$ & Normalized Target**: Automatically extracts small-strain plateau modulus $G_{\max}$ using the **`first3_max`** rule (maximum measured shear modulus among the first three strain-sorted readings per specimen) and normalizes $G/G_{\max} \in [0.01, 1.0]$. Across the 164 Italian Clays specimens, 74 lack readings at $\gamma \le 10^{-4}\%$ (all 164 have readings at $\gamma \le 10^{-3}\%$); sensitivity testing against `first_valid_reading` shows $< 0.88\%$ $G_{\max}$ shift (`max ratio = 1.008742`) and identical model superiority.
+1. **Specimen-Level $`G_{\max}`$ & Normalized Target**: Automatically extracts small-strain plateau modulus $`G_{\max}`$ using the **`first3_max`** rule (maximum measured shear modulus among the first three strain-sorted readings per specimen) and normalizes $`G/G_{\max} \in [0.01, 1.0]`$. Across the 164 Italian Clays specimens, 74 lack readings at $`\gamma \le 10^{-4}\%`$ (all 164 have readings at $`\gamma \le 10^{-3}\%`$); sensitivity testing against `first_valid_reading` shows $`< 0.88\%`$ $`G_{\max}`$ shift (`max ratio = 1.008742`) and identical model superiority.
 2. **17-Feature Physics-Guided Representation & Normalized Residual Learning**:
-   Combines **8 base soil & test state features** ($\rho$, $e_0$, $\mathrm{PI}$, $\mathrm{LL}$, $w_n$, $\mathrm{OCR}$, $\log_{10}(\sigma'_0/p_a)$, $\log_{10}\gamma$) with **9 engineered & physics-prior features** ($\gamma/\gamma_{r,\mathrm{Dar}}$, $F(e)_{\mathrm{Jamiolkowski}} = e_0^{-1.3}$, $F(e)_{\mathrm{Hardin}}$, $I_L$, $(G/G_{\max})_{\mathrm{Dar}}$, $D_{\mathrm{Dar}}$, $\gamma_{r,\mathrm{Dar}}$, $(G/G_{\max})_{\mathrm{HD}}$, $D_{\mathrm{HD}}$) to predict Darendeli residuals:
-   $$\Delta (G/G_{\max}) = (G/G_{\max})_{\text{meas}} - (G/G_{\max})_{\text{Darendeli}}$$
-   $$\Delta D = D_{\text{meas}} - D_{\text{Darendeli}}$$
-   anchored to $G/G_{\max} \to 1.0$ at small strains.
+   Combines **8 base soil & test state features** ($\rho$, $`e_0`$, $\mathrm{PI}$, $\mathrm{LL}$, $`w_n`$, $\mathrm{OCR}$, $`\log_{10}(\sigma'_0/p_a)`$, $`\log_{10}\gamma`$) with **9 engineered & physics-prior features** ($`\gamma/\gamma_{r,\mathrm{Dar}}`$, $`F(e)_{\mathrm{Jamiolkowski}} = e_0^{-1.3}`$, $`F(e)_{\mathrm{Hardin}}`$, $`I_L`$, $`(G/G_{\max})_{\mathrm{Dar}}`$, $`D_{\mathrm{Dar}}`$, $`\gamma_{r,\mathrm{Dar}}`$, $`(G/G_{\max})_{\mathrm{HD}}`$, $`D_{\mathrm{HD}}`$) to predict Darendeli residuals:
+
+   $$
+   \Delta (G/G_{\max}) = (G/G_{\max})_{\text{meas}} - (G/G_{\max})_{\text{Darendeli}}
+   $$
+
+   $$
+   \Delta D = D_{\text{meas}} - D_{\text{Darendeli}}
+   $$
+
+   anchored to $`G/G_{\max} \to 1.0`$ at small strains.
 3. **Monotonic Physics Constraints**:
    Strictly enforces degradation and dissipation physics across all cyclic strain amplitudes via monotone tree constraints and per-specimen isotonic projection:
-   $$\frac{\partial(G/G_{\max})}{\partial\gamma} \le 0 \quad (\text{Degradation of stiffness with cyclic strain})$$
-   $$\frac{\partial D}{\partial\gamma} \ge 0 \quad (\text{Increase in hysteretic energy dissipation})$$
+
+   $$
+   \frac{\partial(G/G_{\max})}{\partial\gamma} \le 0 \quad (\text{Degradation of stiffness with cyclic strain})
+   $$
+
+   $$
+   \frac{\partial D}{\partial\gamma} \ge 0 \quad (\text{Increase in hysteretic energy dissipation})
+   $$
+
 4. **Monotonic Physics-Informed Neural Network (MONO-PINN)**:
-   A deep parametric PyTorch architecture that predicts constitutive soil parameters ($\gamma_r, a, D_{\min}, b$) via `Softplus` activations and routes them through analytical constitutive layers to guarantee $C^\infty$-smooth, strictly monotonic dynamic curves by construction.
+   A deep parametric PyTorch architecture that predicts constitutive soil parameters ($`\gamma_r, a, D_{\min}, b`$) via `Softplus` activations and routes them through analytical constitutive layers to guarantee $C^\infty$-smooth, strictly monotonic dynamic curves by construction.
 5. **Physics-Constrained Monotonic Ensemble + Site-Disjoint Conformal 95% Uncertainty**:
    Blends **CatBoost (`0.40`)**, **ExtraTrees (`0.35`)**, and **LightGBM (`0.25`)** under strict monotonic curve projections, paired with heteroscedastic **Scaled Conformalized Quantile Regression (CQR)** bands calibrated on strictly site-disjoint splits.
-6. **Field $V_s$ / Bender-Element Anchoring**:
+6. **Field $`V_s`$ / Bender-Element Anchoring**:
    Reconstructs dynamic shear modulus curves:
-   $$G_{\text{anchored}}(\gamma) = \widehat{(G/G_{\max})}(\gamma) \times G_{\max}$$
-   achieving $R^2 = 0.9934$ across unseen specimens!
+
+   $$
+   G_{\text{anchored}}(\gamma) = \widehat{(G/G_{\max})}(\gamma) \times G_{\max}
+   $$
+
+   achieving $`R^2 = 0.9934`$ across unseen specimens!
 
 ---
 
 ## 🔬 Physics Formulations
 
 ### 1. Darendeli (2001) Normalized Hyperbolic Model
-Reference shear strain $\gamma_r$ (Eq. 2.13):
-$$\gamma_r = (\phi_1 + \phi_2 \cdot \mathrm{PI} \cdot \mathrm{OCR}^{\phi_3}) \cdot \left(\frac{\sigma'_0}{p_a}\right)^{\phi_4}$$
+Reference shear strain $`\gamma_r`$ (Eq. 2.13):
+
+$$
+\gamma_r = (\phi_1 + \phi_2 \cdot \mathrm{PI} \cdot \mathrm{OCR}^{\phi_3}) \cdot \left(\frac{\sigma'_0}{p_a}\right)^{\phi_4}
+$$
+
 Normalized modulus reduction curve (Eq. 2.12):
-$$\left(\frac{G}{G_{\max}}\right)_{\text{Dar}}(\gamma) = \frac{1}{1 + \left(\frac{\gamma}{\gamma_r}\right)^a} \quad (a = 0.9190)$$
-Small-strain damping $D_{\min}$ with excitation frequency $f$ [Hz] (Eq. 2.14):
-$$D_{\min} = (\phi_6 + \phi_7 \cdot \mathrm{PI} \cdot \mathrm{OCR}^{\phi_8}) \cdot \left(\frac{\sigma'_0}{p_a}\right)^{\phi_9} \cdot (1 + \phi_{10} \ln(f))$$
+
+$$
+\left(\frac{G}{G_{\max}}\right)_{\text{Dar}}(\gamma) = \frac{1}{1 + \left(\frac{\gamma}{\gamma_r}\right)^a} \quad (a = 0.9190)
+$$
+
+Small-strain damping $`D_{\min}`$ with excitation frequency $f$ [Hz] (Eq. 2.14):
+
+$$
+D_{\min} = (\phi_6 + \phi_7 \cdot \mathrm{PI} \cdot \mathrm{OCR}^{\phi_8}) \cdot \left(\frac{\sigma'_0}{p_a}\right)^{\phi_9} \cdot (1 + \phi_{10} \ln(f))
+$$
+
 Closed-form Masing damping with curvature polynomial correction (Eq. 2.15–2.19):
-$$b = \phi_{11} + \phi_{12} \ln(N)$$
-$$D_{\text{Dar}}(\gamma) = b \cdot \left(\frac{G}{G_{\max}}(\gamma)\right)^{0.1} D_{\text{Masing}}(\gamma) + D_{\min}$$
-where $f = 1.0\text{ Hz}$ and $N = 10$ cycles default for standard resonant column testing.
+
+$$
+b = \phi_{11} + \phi_{12} \ln(N)
+$$
+
+$$
+D_{\text{Dar}}(\gamma) = b \cdot \left(\frac{G}{G_{\max}}(\gamma)\right)^{0.1} D_{\text{Masing}}(\gamma) + D_{\min}
+$$
+
+where $`f = 1.0\text{ Hz}`$ and $`N = 10`$ cycles default for standard resonant column testing.
 
 ### 2. Parametric MONO-PINN Architecture (PyTorch)
-The `MONO-PINN` maps specimen state features ($\rho, e_0, \mathrm{PI}, \mathrm{LL}, w_n, \mathrm{OCR}, \sigma'_0, F(e), \mathrm{LI}$) through a deep multilayer perceptron to strictly positive constitutive curve parameters via `Softplus` transformations:
-$$\gamma_r = \text{Softplus}(z_{\gamma r}) \cdot 0.08 + 10^{-4} > 0$$
-$$a = \text{Softplus}(z_a) \cdot 0.8 + 0.3 > 0$$
-$$D_{\min} = \text{Softplus}(z_{D\min}) \cdot 2.0 + 0.1 > 0$$
-$$b = \text{Softplus}(z_b) \cdot 15.0 + 1.0 > 0$$
+The `MONO-PINN` maps specimen state features ($`\rho, e_0, \mathrm{PI}, \mathrm{LL}, w_n, \mathrm{OCR}, \sigma'_0, F(e), \mathrm{LI}`$) through a deep multilayer perceptron to strictly positive constitutive curve parameters via `Softplus` transformations:
+
+$$
+\gamma_r = \text{Softplus}(z_{\gamma r}) \cdot 0.08 + 10^{-4} > 0
+$$
+
+$$
+a = \text{Softplus}(z_a) \cdot 0.8 + 0.3 > 0
+$$
+
+$$
+D_{\min} = \text{Softplus}(z_{D\min}) \cdot 2.0 + 0.1 > 0
+$$
+
+$$
+b = \text{Softplus}(z_b) \cdot 15.0 + 1.0 > 0
+$$
 
 These parameters pass into analytical, differentiable constitutive equations for any strain $\gamma$:
-$$\frac{G}{G_{\max}}(\gamma) = \frac{1}{1 + \left(\frac{\gamma}{\gamma_r}\right)^a}, \qquad D(\gamma) = D_{\min} + b \left(1 - \frac{G}{G_{\max}}(\gamma)\right)$$
+
+$$
+\frac{G}{G_{\max}}(\gamma) = \frac{1}{1 + \left(\frac{\gamma}{\gamma_r}\right)^a}, \qquad D(\gamma) = D_{\min} + b \left(1 - \frac{G}{G_{\max}}(\gamma)\right)
+$$
 
 **Architectural Monotonicity Guarantees:**
-$$\frac{\partial(G/G_{\max})}{\partial\gamma} = -\frac{a \left(\frac{\gamma}{\gamma_r}\right)^{a-1} \frac{1}{\gamma_r}}{\left(1 + \left(\frac{\gamma}{\gamma_r}\right)^a\right)^2} < 0 \quad \forall \gamma > 0$$
-$$\frac{\partial D}{\partial\gamma} = -b \frac{\partial(G/G_{\max})}{\partial\gamma} > 0 \quad \forall \gamma > 0$$
+
+$$
+\frac{\partial(G/G_{\max})}{\partial\gamma} = -\frac{a \left(\frac{\gamma}{\gamma_r}\right)^{a-1} \frac{1}{\gamma_r}}{\left(1 + \left(\frac{\gamma}{\gamma_r}\right)^a\right)^2} < 0 \quad \forall \gamma > 0
+$$
+
+$$
+\frac{\partial D}{\partial\gamma} = -b \frac{\partial(G/G_{\max})}{\partial\gamma} > 0 \quad \forall \gamma > 0
+$$
+
 Trained end-to-end via a composite **Physics-Informed Loss**:
-$$\mathcal{L} = \mathcal{L}_{\text{Huber}}(G/G_{\max}) + \lambda_D \mathcal{L}_{\text{Huber}}(D) + \lambda_{\text{phys}} \mathcal{L}_{\text{prior}}$$
+
+$$
+\mathcal{L} = \mathcal{L}_{\text{Huber}}(G/G_{\max}) + \lambda_D \mathcal{L}_{\text{Huber}}(D) + \lambda_{\text{phys}} \mathcal{L}_{\text{prior}}
+$$
+
 with AdamW, Cosine Annealing learning rate schedule, and early stopping.
 
 ### 3. Normalized Residual Reconstruction
-$$\widehat{\left(\frac{G}{G_{\max}}\right)} = \text{clip}\left(\left(\frac{G}{G_{\max}}\right)_{\text{Dar}} + \Delta\widehat{\left(\frac{G}{G_{\max}}\right)}, 0.01, 1.0\right)$$
-$$\hat{D} = \max\left(D_{\text{Dar}} + \Delta\hat{D}, 0.0\right)$$
-$$\hat{G}_{\text{anchored}}(\gamma) = \widehat{\left(\frac{G}{G_{\max}}\right)}(\gamma) \times G_{\max}$$
+
+$$
+\widehat{\left(\frac{G}{G_{\max}}\right)} = \text{clip}\left(\left(\frac{G}{G_{\max}}\right)_{\text{Dar}} + \Delta\widehat{\left(\frac{G}{G_{\max}}\right)}, 0.01, 1.0\right)
+$$
+
+$$
+\hat{D} = \max\left(D_{\text{Dar}} + \Delta\hat{D}, 0.0\right)
+$$
+
+$$
+\hat{G}_{\text{anchored}}(\gamma) = \widehat{\left(\frac{G}{G_{\max}}\right)}(\gamma) \times G_{\max}
+$$
 
 ---
 
@@ -82,20 +157,20 @@ The cleaned dataset and custom lab templates adhere to the following schema:
 | `Specimen_ID` | String | - | Unique identifier for each soil specimen/test stage |
 | `Soil_Type` | String | - | USCS soil classification (e.g. `CH`, `CL`) |
 | `Density_Mg_m3` | Float | $\text{Mg/m}^3$ | Bulk soil density |
-| `Void_Ratio` | Float | - | Initial void ratio $e_0$ |
+| `Void_Ratio` | Float | - | Initial void ratio $`e_0`$ |
 | `PI_pct` | Float | % | Plasticity Index |
 | `LL_pct` | Float | % | Liquid Limit |
 | `Water_Content_pct` | Float | % | Natural water content |
 | `OCR` | Float | - | Overconsolidation Ratio |
-| `Confining_Pressure_kPa` | Float | kPa | Effective confining stress $\sigma'_0$ |
-| `Gmax_MPa` | Float | MPa | Small-strain plateau shear modulus $G_{\max}$ |
+| `Confining_Pressure_kPa` | Float | kPa | Effective confining stress $`\sigma'_0`$ |
+| `Gmax_MPa` | Float | MPa | Small-strain plateau shear modulus $`G_{\max}`$ |
 | `Shear_Strain_pct` | Float | % | Cyclic shear strain amplitude $\gamma$ |
 | `Shear_Modulus_MPa` | Float | MPa | Dynamic shear modulus $G$ |
-| `G_Gmax` | Float | - | Normalized modulus reduction ratio in $[0.01, 1.0]$ |
+| `G_Gmax` | Float | - | Normalized modulus reduction ratio in $`[0.01, 1.0]`$ |
 | `Damping_Ratio_pct` | Float | % | Material damping ratio $D$ |
 | `D_is_measured` | Bool | - | `True` for genuinely measured damping (`2,673` pts), `False` for backfilled plateau pts (`190` pts) |
 
-> **Damping Provenance (`D_is_measured`):** Of the `2,863` cleaned points across `164` specimens (`55` geological sites), **`2,673` points are genuinely measured** (`D_is_measured == True`) and **`190` points across `138` specimens are backfilled** via small-strain plateau backward fill (`91` at $\gamma < 10^{-4}\%$, `99` at $\gamma \ge 10^{-4}\%$; distributed across strain regimes as `186` Low $< 10^{-3}\%$, `1` Medium $[10^{-3}\%, 10^{-2}\%)$, and `3` High $\ge 10^{-2}\%$). All damping metrics ($R^2$, MAE, $a_{20}$, UQ coverage) are evaluated strictly on the `2,673` genuinely measured points.
+> **Damping Provenance (`D_is_measured`):** Of the `2,863` cleaned points across `164` specimens (`55` geological sites), **`2,673` points are genuinely measured** (`D_is_measured == True`) and **`190` points across `138` specimens are backfilled** via small-strain plateau backward fill (`91` at $`\gamma < 10^{-4}\%`$, `99` at $`\gamma \ge 10^{-4}\%`$; distributed across strain regimes as `186` Low $`< 10^{-3}\%`$, `1` Medium $`[10^{-3}\%, 10^{-2}\%)`$, and `3` High $`\ge 10^{-2}\%`$). All damping metrics ($R^2$, MAE, $`a_{20}`$, UQ coverage) are evaluated strictly on the `2,673` genuinely measured points.
 
 ---
 
@@ -127,7 +202,7 @@ Run strict 5-Fold GroupKFold and 55-Site LOSO evaluation on Italian Clays:
 ```bash
 python -m src.evaluate
 ```
-Run the full reproducible `audit_v2` suite (Steps 1–5: $G_{\max}$ sensitivity & split logs, 4-way 55-site LOSO ablation, damping regime/backfill/frequency diagnostics, site-disjoint UQ, and low-input progression):
+Run the full reproducible `audit_v2` suite (Steps 1–5: $`G_{\max}`$ sensitivity & split logs, 4-way 55-site LOSO ablation, damping regime/backfill/frequency diagnostics, site-disjoint UQ, and low-input progression):
 ```bash
 python -m src.audit_v2 --steps 1 2 3 4 5
 ```
@@ -142,7 +217,7 @@ python -m src.evaluate --custom-data data/sharif_lab_template.csv --n-splits 4
 
 Evaluated on **164 unique specimens** (**55 geological sites**, **2,863 total points**; damping evaluated strictly on **`2,673` genuinely measured points**) under strict **5-Fold GroupKFold** (unseen specimens):
 
-| Model | $G/G_{\max}$ $R^2$ | $G/G_{\max}$ MAE | $G/G_{\max}$ $a_{20}$ | $D$ $R^2$ | $D$ MAE [%] | $D$ $a_{20}$ | $G_{\text{anchored}}$ $R^2$ | $G_{\text{anchored}}$ MAE [MPa] | Monotonicity Preserved |
+| Model | $`G/G_{\max}`$ $R^2$ | $`G/G_{\max}`$ MAE | $`G/G_{\max}`$ $`a_{20}`$ | $D$ $R^2$ | $D$ MAE [%] | $D$ $`a_{20}`$ | $`G_{\text{anchored}}`$ $R^2$ | $`G_{\text{anchored}}`$ MAE [MPa] | Monotonicity Preserved |
 |:---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | **Exact Darendeli (2001)** | 0.9365 | 0.0419 | 0.9130 | 0.7688 | 1.3990 | 0.3105 | 0.9805 | 4.0253 | Yes |
 | **CatBoost (Monotonic)** | 0.9733 | 0.0215 | 0.9483 | 0.8796 | 0.8627 | 0.6128 | **0.9934** | 2.0266 | **Strictly Yes** |
@@ -153,11 +228,11 @@ Evaluated on **164 unique specimens** (**55 geological sites**, **2,863 total po
 | **Physics-Constrained Ensemble** | **0.9736** | **0.0214** | 0.9511 | **0.8805** | **0.8543** | **0.6143** | **0.9934** | 2.0257 | **Strictly Yes** |
 
 ### Key Verified Findings (`results/` and `results/audit_v2/`):
-- **Normalized Modulus Reduction ($G/G_{\max}$)**: 5-fold GroupKFold error drops from $\text{MAE} = 0.0419$ (`Exact Darendeli`) to **$\text{MAE} = 0.0214$** ($R^2 = \mathbf{0.9736}$). Under 55-Site Leave-One-Site-Out (**LOSO**), `CatBoost (res_phys)` achieves **$\text{MAE} = 0.0224$** ($R^2 = 0.9722$, beating Exact Darendeli on **48/55 = 87.3%** of sites) and `Physics-Constrained Ensemble` achieves **$\text{MAE} = 0.0226\text{–}0.0227$** ($R^2 = 0.9714\text{–}0.9715$, winning **48/55 = 87.3%** of sites). Superiority holds identically under `first_valid_reading` $G_{\max}$ normalization (55-site LOSO MAE: `0.0221` CatBoost / `0.0225` Ensemble vs. `0.0421` Exact Darendeli).
-- **Material Damping ($D$, strictly measured points $N = 2,673$)**: 5-fold GroupKFold error drops from $\text{MAE} = 1.3990\%$ to **$0.8543\%$** ($R^2 = \mathbf{0.8805}$; **`0.8564%`** when trained strictly on the `2,673` measured points without backfilled rows). Under 55-Site LOSO, error drops to **$0.9400\%$** (`CatBoost`, $R^2 = 0.8569$, **50/55 = 90.9%** site win-rate) and **$0.9454\%$** (`Ensemble`, $0.9438\%$ when trained strictly on measured points), eliminating Exact Darendeli's $-1.4250\%$ low-strain ($f = 1\text{ Hz}$) baseline bias and $+1.5346\%$ hysteretic growth bias across $f \in [0.1, 100]\text{ Hz}$.
-- **Anchored Modulus ($G_{\text{anchored}}$)**: Reconstructed modulus MAE drops from $4.03\text{ MPa}$ to **$2.03\text{ MPa}$** ($R^2 = \mathbf{0.9934}$).
-- **Site-Disjoint Uncertainty Quantification (Nominal 95%, `results/audit_v2/uq_site_disjoint_metrics.md`)**: Under strictly site-disjoint 55-Site LOSO Train/Calibration/Test splits, homoscedastic `Fixed Conformal` drops to **86.88%** ($G/G_{\max}$) and **86.75%** ($D$) at large strain ($\gamma \ge 10^{-2}\%$), and `CQR (Additive)` drops to **92.77%** / **93.11%**, whereas **`CQR (Scaled)`** restores balanced conditional coverage (**96.37%** overall / **95.36%** high-strain for $G/G_{\max}$ with 7.9x sharper low-strain MPIW `0.0132`; **95.51%** overall / **97.49%** high-strain for $D$, `0.00%` bounds violations).
-- **Practical Low-Input Progression (`results/audit_v2/low_input_progression_loso55.md`)**: With only $(\gamma, \mathrm{PI}, \sigma'_0)$ and assumed $\mathrm{OCR}=1.0$, Virtual-RC cuts 55-site LOSO $G/G_{\max}$ MAE to `0.0296` (Ensemble) and $D$ MAE to `1.0594%`; adding `OCR` provides the largest marginal $G/G_{\max}$ gain (`-0.0032` $\to 0.0264$), adding `e0` provides the largest marginal $D$ gain (`-0.0678%` $\to 1.0010\%$), and adding bulk density $\rho$ reaches full-model $G/G_{\max}$ accuracy (`0.0223` CatBoost / `0.0227` Ensemble) before $\mathrm{LL}$ and $w_n$ refine $D$ to `0.9400%` / `0.9454%`.
+- **Normalized Modulus Reduction ($`G/G_{\max}`$)**: 5-fold GroupKFold error drops from $`\text{MAE} = 0.0419`$ (`Exact Darendeli`) to **$`\text{MAE} = 0.0214`$** ($`R^2 = \mathbf{0.9736}`$). Under 55-Site Leave-One-Site-Out (**LOSO**), `CatBoost (res_phys)` achieves **$`\text{MAE} = 0.0224`$** ($`R^2 = 0.9722`$, beating Exact Darendeli on **48/55 = 87.3%** of sites) and `Physics-Constrained Ensemble` achieves **$`\text{MAE} = 0.0226\text{–}0.0227`$** ($`R^2 = 0.9714\text{–}0.9715`$, winning **48/55 = 87.3%** of sites). Superiority holds identically under `first_valid_reading` $`G_{\max}`$ normalization (55-site LOSO MAE: `0.0221` CatBoost / `0.0225` Ensemble vs. `0.0421` Exact Darendeli).
+- **Material Damping ($D$, strictly measured points $`N = 2,673`$)**: 5-fold GroupKFold error drops from $`\text{MAE} = 1.3990\%`$ to **$`0.8543\%`$** ($`R^2 = \mathbf{0.8805}`$; **`0.8564%`** when trained strictly on the `2,673` measured points without backfilled rows). Under 55-Site LOSO, error drops to **$`0.9400\%`$** (`CatBoost`, $`R^2 = 0.8569`$, **50/55 = 90.9%** site win-rate) and **$`0.9454\%`$** (`Ensemble`, $`0.9438\%`$ when trained strictly on measured points), eliminating Exact Darendeli's $`-1.4250\%`$ low-strain ($`f = 1\text{ Hz}`$) baseline bias and $`+1.5346\%`$ hysteretic growth bias across $`f \in [0.1, 100]\text{ Hz}`$.
+- **Anchored Modulus ($`G_{\text{anchored}}`$)**: Reconstructed modulus MAE drops from $`4.03\text{ MPa}`$ to **$`2.03\text{ MPa}`$** ($`R^2 = \mathbf{0.9934}`$).
+- **Site-Disjoint Uncertainty Quantification (Nominal 95%, `results/audit_v2/uq_site_disjoint_metrics.md`)**: Under strictly site-disjoint 55-Site LOSO Train/Calibration/Test splits, homoscedastic `Fixed Conformal` drops to **86.88%** ($`G/G_{\max}`$) and **86.75%** ($D$) at large strain ($`\gamma \ge 10^{-2}\%`$), and `CQR (Additive)` drops to **92.77%** / **93.11%**, whereas **`CQR (Scaled)`** restores balanced conditional coverage (**96.37%** overall / **95.36%** high-strain for $`G/G_{\max}`$ with 7.9x sharper low-strain MPIW `0.0132`; **95.51%** overall / **97.49%** high-strain for $D$, `0.00%` bounds violations).
+- **Practical Low-Input Progression (`results/audit_v2/low_input_progression_loso55.md`)**: With only $`(\gamma, \mathrm{PI}, \sigma'_0)`$ and assumed $`\mathrm{OCR}=1.0`$, Virtual-RC cuts 55-site LOSO $`G/G_{\max}`$ MAE to `0.0296` (Ensemble) and $D$ MAE to `1.0594%`; adding `OCR` provides the largest marginal $`G/G_{\max}`$ gain (`-0.0032` $`\to 0.0264`$), adding `e0` provides the largest marginal $D$ gain (`-0.0678%` $`\to 1.0010\%`$), and adding bulk density $\rho$ reaches full-model $`G/G_{\max}`$ accuracy (`0.0223` CatBoost / `0.0227` Ensemble) before $\mathrm{LL}$ and $`w_n`$ refine $D$ to `0.9400%` / `0.9454%`.
 
 ---
 
