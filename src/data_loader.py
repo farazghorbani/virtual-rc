@@ -7,8 +7,14 @@ modulus reduction ratio (G/Gmax).
 
 import os
 import argparse
+import hashlib
+import importlib
 import logging
-from typing import Optional
+import platform
+import subprocess
+import sys
+from datetime import datetime, timezone
+from typing import Dict, Optional
 import numpy as np
 import pandas as pd
 
@@ -498,6 +504,121 @@ def load_specimen_site_metadata(
         .reset_index(drop=True)
     )
     return meta_df
+
+
+def sha256_file(file_path: str) -> Optional[str]:
+    """Compute SHA-256 hex digest for an existing file path, or None if missing."""
+    if not file_path or not os.path.exists(file_path):
+        return None
+    h = hashlib.sha256()
+    with open(file_path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def compute_dataset_hashes(
+    df: pd.DataFrame,
+    cleaned_data_path: Optional[str] = DEFAULT_DATA_PATH,
+    raw_archive_path: Optional[str] = DEFAULT_RAW_ARCHIVE_PATH,
+) -> Dict[str, Optional[str]]:
+    """Compute SHA-256 hashes for raw archive, cleaned CSV, and in-memory DataFrame (FAR-8)."""
+    df_bytes = pd.util.hash_pandas_object(df.reset_index(drop=True), index=True).to_numpy().tobytes()
+    col_header = "|".join(str(c) for c in df.columns).encode("utf-8")
+    df_hash = hashlib.sha256(col_header + b"\n" + df_bytes).hexdigest()
+    return {
+        "raw_archive_sha256": sha256_file(raw_archive_path) if raw_archive_path else None,
+        "cleaned_csv_sha256": sha256_file(cleaned_data_path) if cleaned_data_path else None,
+        "dataframe_sha256": df_hash,
+    }
+
+
+def collect_runtime_environment() -> Dict[str, object]:
+    """Collect git status (full & code-only) and verified dependency versions including joblib."""
+    libs = [
+        "numpy", "pandas", "scipy", "scikit-learn", "joblib",
+        "catboost", "lightgbm", "torch", "shap", "matplotlib", "openpyxl", "pytest",
+    ]
+    lib_versions: Dict[str, str] = {}
+    for pkg in libs:
+        mod_name = "sklearn" if pkg == "scikit-learn" else pkg
+        try:
+            mod = importlib.import_module(mod_name)
+            lib_versions[pkg] = str(getattr(mod, "__version__", "unknown"))
+        except Exception:
+            lib_versions[pkg] = "not_installed"
+
+    git_commit = "unknown"
+    git_dirty: Optional[bool] = None
+    code_git_dirty: Optional[bool] = None
+    try:
+        git_commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+        git_dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], text=True).strip())
+        code_git_dirty = bool(
+            subprocess.check_output(
+                ["git", "status", "--porcelain", "--", "src/", "tests/", "requirements.txt", "constraints.txt"],
+                text=True,
+            ).strip()
+        )
+    except Exception:
+        pass
+
+    return {
+        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "git_commit": git_commit,
+        "git_dirty": git_dirty,
+        "code_git_dirty": code_git_dirty,
+        "python_version": sys.version,
+        "platform": platform.platform(),
+        "processor": platform.processor(),
+        "library_versions": lib_versions,
+    }
+
+
+def build_reproducibility_metadata(
+    df: pd.DataFrame,
+    cleaned_data_path: Optional[str] = DEFAULT_DATA_PATH,
+    raw_archive_path: Optional[str] = DEFAULT_RAW_ARCHIVE_PATH,
+    seeds: Optional[Dict[str, int]] = None,
+    run_config: Optional[Dict] = None,
+    extra: Optional[Dict] = None,
+) -> Dict:
+    """Build complete reproducibility manifest containing code git state, dataset SHA-256 hashes, seeds, config, and library versions."""
+    env = collect_runtime_environment()
+    hashes = compute_dataset_hashes(df, cleaned_data_path=cleaned_data_path, raw_archive_path=raw_archive_path)
+    default_seeds = {
+        "default_random_seed": 42,
+        "catboost_seed": 42,
+        "lightgbm_seed": 42,
+        "extratrees_seed": 42,
+        "quantile_cqr_seed": 42,
+        "pinn_base_seed": 42,
+    }
+    if seeds:
+        default_seeds.update(seeds)
+
+    default_cfg = {
+        "gmax_definition": "first3_max",
+        "darendeli_pa_kPa": 100.0,
+        "darendeli_frequency_hz": 1.0,
+        "darendeli_cycles_N": 10.0,
+        "uq_alpha": 0.05,
+    }
+    if run_config:
+        default_cfg.update(run_config)
+
+    manifest = {
+        **{k: env[k] for k in ["timestamp_utc", "git_commit", "git_dirty", "code_git_dirty", "python_version", "platform", "processor"]},
+        "raw_archive_path": raw_archive_path,
+        "cleaned_data_path": cleaned_data_path,
+        "dataset_hashes": hashes,
+        "seeds": default_seeds,
+        "run_config": default_cfg,
+    }
+    if extra:
+        manifest.update(extra)
+    manifest["library_versions"] = env["library_versions"]
+    return manifest
 
 
 if __name__ == "__main__":

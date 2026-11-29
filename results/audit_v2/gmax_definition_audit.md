@@ -1,12 +1,12 @@
 # Step 1.1: $G_{\max}$ Definition Audit
 
-## Code vs. Draft Discrepancies Identified
+## Code vs. Draft Reconciliation & Coverage
 
-1. **README / Draft Threshold (`gamma <= 1e-4%`) vs. Actual Dataset Coverage:**
+1. **Historical Draft Threshold (`gamma <= 1e-4%`) vs. Actual Dataset Coverage:**
    - **74 / 164 specimens (45.12%)** have their smallest valid strain reading strictly above $10^{-4}\%$ (median minimum strain $= 9.43e-05\%$, max minimum strain $= 6.60e-04\%$).
    - All 164 specimens have readings at $\gamma \le 10^{-3}\%$ (`n_lacks_gamma_le_1e3 = 0`) and $\gamma \le 0.002\%$ (`n_lacks_gamma_le_002 = 0`).
-2. **`src/data_loader.py` Comment vs. Implementation:**
-   - Line 172 comment states `# Determine specimen-level Gmax (small-strain plateau maximum at gamma <= 0.002%)`, while lines 173–175 compute `s.iloc[:min(3, len(s))].max()` (maximum shear modulus among the **first 3 strain-ordered readings**).
+2. **Reconciled `first3_max` Extraction Convention (`src/data_loader.py`):**
+   - Earlier draft comments described a `gamma <= 0.002%` rule; `src/data_loader.py` (`apply_gmax_normalization`) consistently computes the maximum shear modulus among the **first 3 strain-ordered readings** (`first3_max`).
    - Under `first3_max`, the maximum occurs at index 0 for **48** specimens, index 1 for **50**, and index 2 for **66** (so for **116 / 164** specimens, `first3_max != first_valid_reading`).
    - In `127` specimens the `first3_max` peak occurs at $\gamma > 10^{-4}\%$ (and `2` at $\gamma > 10^{-3}\%$, `0` at $\gamma > 0.002\%$; archive consolidation modulus `G0,c` is present for `109/164` specimens).
 3. **Quantitative Perturbation Between `first3_max` and `first_valid_reading`:**

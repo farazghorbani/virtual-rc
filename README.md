@@ -1,7 +1,8 @@
 # Virtual-RC: Physics-Guided Surrogate Modeling for Soil Dynamic Properties
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![CI](https://github.com/farazghorbani/virtual-rc/actions/workflows/ci.yml/badge.svg)](https://github.com/farazghorbani/virtual-rc/actions/workflows/ci.yml)
 [![Code Style: Black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
 
 > **Solution 1: Normalized Modulus Reduction ($`G/G_{\max}`$) and Material Damping ($D$) Surrogate Modeling for Seismic Site Response Analysis (DEEPSOIL / PLAXIS / SHAKE).**
@@ -177,36 +178,38 @@ The cleaned dataset and custom lab templates adhere to the following schema:
 ## 🚀 Quick Start
 
 ### 1. Installation
-Clone the repository and install dependencies:
+Clone the repository and install dependencies (`scikit-learn>=1.4.0` and `joblib>=1.3.0` required; optional exact constraint file included):
 ```bash
 git clone https://github.com/farazghorbani/virtual-rc.git
 cd virtual-rc
 pip install -r requirements.txt
+# Or using the reference environment constraints:
+# pip install -r requirements.txt -c constraints.txt
 ```
 
-### 2. Extract & Clean Dataset
-Extract and standardize curves from the 48 MB Italian Clays archive:
+### 2. Reference Dataset Provenance & Extraction (`Italian Clays Archive`)
+- **Archive Source & Exclusion Policy:** The full laboratory dataset is stored in `data/external/Italian_Clays_Archive.xlsx` (~48 MB Resonant Column & Cyclic Torsional Shear workbook compiled across 55 Italian clay deposits, containing `Legend`, `Dataset`, borehole stratigraphy sheets, and CTS cycle step sheets). Both `data/external/*.xlsx` and `data/external/*.csv` are excluded from git via `.gitignore` due to size and third-party laboratory redistribution restrictions; contact the repository maintainer or original Italian geotechnical archive custodians for raw workbook access.
+- **Expected Reference Checksum & Extraction Counts:**
+  - `Italian_Clays_Archive.xlsx` SHA-256: `df9402610d3fba7f03ec8f50b19e625e1df468076f76a90fc4755a4bf94024d4`
+  - Running `python -m src.data_loader` extracts **`2,863` cleaned points across `164` specimens** (`55` geological sites; `6` raw specimens lacking `PI` or measurable `D` are filtered), with **`2,673` genuinely measured damping readings** (`D_is_measured == True`) and **`190` small-strain backfilled points** across `138` specimens (`cleaned CSV` SHA-256: `f717fef72b2c9b64472563627673449e3bc212634427ce56c81bcded2622f05c`).
+- **Tracked Fresh-Clone Test Fixtures:** For fresh clones without the 48 MB archive, the repository includes both [`data/sharif_lab_template.csv`](data/sharif_lab_template.csv) (8 clay specimens, 104 rows) and the minimal synthetic archive fixture [`data/fixtures/sample_italian_clays.xlsx`](data/fixtures/sample_italian_clays.xlsx) covering Excel sheet extraction and site metadata parsing.
+
+### 3. Run Unit & Regression Tests (CI & Local)
+Execute the full automated suite (**78 tests** across `tests/test_virtual_rc.py` and `tests/test_audit_v2.py`; on fresh clones without `data/external/`, raw-archive tests are explicitly skipped and reported via `-rs` in GitHub Actions CI `.github/workflows/ci.yml`):
 ```bash
-python -m src.data_loader
-```
-*(The raw `.xlsx` and generated `.csv` in `data/external/` are automatically excluded from git tracking via `.gitignore`).*
-
-### 3. Run Unit Tests
-Execute the full automated test suite (**65 tests** across `tests/test_virtual_rc.py` and `tests/test_audit_v2.py`):
-```bash
-pytest -v
+pytest -v -rs
 ```
 
-### 4. Run Training, Cross-Validation & Audit v2 Benchmarks
-Run strict 5-Fold GroupKFold and 55-Site LOSO evaluation on Italian Clays:
+### 4. Run Full Benchmark Reproduction (Requires `Italian_Clays_Archive.xlsx`)
+Run strict 5-Fold GroupKFold and 55-Site LOSO evaluation on Italian Clays (also exports `results/run_metadata.json`):
 ```bash
 python -m src.evaluate
 ```
-Run the full reproducible `audit_v2` suite (Steps 1–5: $`G_{\max}`$ sensitivity & split logs, 4-way 55-site LOSO ablation, damping regime/backfill/frequency diagnostics, site-disjoint UQ, and low-input progression):
+Run the full reproducible `audit_v2` suite (Steps 1–5: $`G_{\max}`$ sensitivity & SHA-256/seed/environment metadata, 4-way 55-site LOSO ablation, damping regime/backfill/frequency diagnostics, site-disjoint UQ, and low-input progression):
 ```bash
 python -m src.audit_v2 --steps 1 2 3 4 5
 ```
-Or train on custom laboratory data (e.g. Sharif University lab template):
+Or train strictly on custom laboratory CSV data without fallback extraction (e.g., Sharif University lab template):
 ```bash
 python -m src.evaluate --custom-data data/sharif_lab_template.csv --n-splits 4
 ```
@@ -242,38 +245,52 @@ Evaluated on **164 unique specimens** (**55 geological sites**, **2,863 total po
 
 ```
 virtual-rc/
+├── .github/workflows/
+│   └── ci.yml                         # GitHub Actions CI running fixture/unit tests (pytest -v -rs)
 ├── data/
 │   ├── external/                      # Ignored by git
 │   │   ├── Italian_Clays_Archive.xlsx # 48 MB raw archive
 │   │   └── italian_clays_cleaned.csv  # 2,863 cleaned points (15 columns, incl. D_is_measured)
+│   ├── fixtures/
+│   │   └── sample_italian_clays.xlsx  # Tracked synthetic Excel fixture for Excel extractor CI tests
 │   └── sharif_lab_template.csv        # Sharif University lab template
 ├── results/                           # Generated evaluation & audit_v2 artifacts
-│   ├── audit_v2/                      # Reproducibility metadata, split logs, sensitivity, 4-way ablation, damping diagnostics, site-disjoint UQ, low-input progression
+│   ├── audit_v2/                      # Reproducibility metadata (hashes/seeds/versions), split logs, ablations, diagnostics, UQ
 │   ├── audit_v2_summary.md            # Consolidated Audit v2 technical summary
+│   ├── run_metadata.json              # Pipeline run manifest (git commit, dataset hashes, seeds, versions)
 │   ├── metrics_summary.csv
 │   ├── metrics_summary.md
 │   ├── loso_vs_groupkfold_comparison.csv
 │   ├── uq_comparison.csv
+│   ├── uq_split_roles.csv
+│   ├── gmax_anchoring_sensitivity.csv
 │   ├── ood_extrapolation_comparison.csv
+│   ├── low_stress_crossover_audit.csv
+│   ├── site_response_error_summary.csv
+│   ├── site_response_case_diagnostics.csv
+│   ├── site_response_interior_validation.csv
 │   ├── parity_plot_G_Gmax.png         # 5-panel parity for G/Gmax
 │   ├── parity_plot_D.png              # 5-panel parity for Damping
 │   ├── parity_plot_G_anchored.png     # 5-panel parity for Lab-Gmax Anchored G
-│   └── sample_curves_comparison.png   # Degradation curves + MONO-PINN & Disjoint CQR CI
+│   ├── sample_curves_comparison.png   # Degradation curves + MONO-PINN & Disjoint CQR CI
+│   └── site_response_spectra_comparison.png
 ├── src/
 │   ├── __init__.py
-│   ├── data_loader.py                 # Archive parsing, Gmax (first3_max & first_valid_reading) & G/Gmax extraction
+│   ├── data_loader.py                 # Archive parsing, row-order-invariant normalization & metadata/hash utilities
 │   ├── physics_baseline.py            # Hardin-Drnevich, Exact Darendeli (2001), Ishibashi-Zhang, Zhang (2005)
-│   ├── pinn_rc.py                     # Monotonic Physics-Informed Neural Network (PyTorch)
-│   ├── surrogate_rc.py                # 17-feature engineer, monotonic ML ensemble (0.40/0.35/0.25) & CQR
-│   ├── evaluate.py                    # GroupKFold/LOSO evaluation, SHAP & publication plotting
-│   ├── physical_audit.py              # OOD extrapolation & parametric physics sweeps
-│   ├── site_response.py               # 1D equivalent-linear site response validation
+│   ├── pinn_rc.py                     # Monotonic Physics-Informed Neural Network (PyTorch, val_data early stopping)
+│   ├── surrogate_rc.py                # 17-feature engineer, monotonic ML ensemble, CQR & stress applicability check
+│   ├── evaluate.py                    # GroupKFold/LOSO evaluation, disjoint UQ, Lab-Gmax sensitivity, SHAP & plots
+│   ├── physical_audit.py              # OOD extrapolation, parametric physics sweeps & dense stress crossover audit
+│   ├── site_response.py               # 1D equivalent-linear SRA convergence/interior-envelope validation
 │   └── audit_v2.py                    # Reproducible 5-step Audit v2 suite
 ├── tests/
 │   ├── __init__.py
-│   ├── test_virtual_rc.py             # 60 core unit, artifact & Phase 1 regression tests
+│   ├── test_virtual_rc.py             # 68 core unit, artifact, and Phase 1-3 regression tests
 │   └── test_audit_v2.py               # 10 Audit v2 unit & artifact integrity tests
 ├── .gitignore
+├── LICENSE                            # MIT License
+├── constraints.txt                    # Pinned reference environment constraints
 ├── pytest.ini
 ├── requirements.txt
 └── README.md

@@ -17,6 +17,7 @@ os.environ.setdefault("MPLCONFIGDIR", os.path.join(tempfile.gettempdir(), "mpl_c
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 os.environ.setdefault("LOKY_MAX_CPU_COUNT", "4")
 import argparse
+import json
 import logging
 from typing import Dict, List, Optional, Tuple
 import numpy as np
@@ -28,7 +29,7 @@ import shap
 from sklearn.model_selection import GroupKFold, LeaveOneGroupOut
 from sklearn.metrics import r2_score, mean_absolute_error, mean_squared_error
 
-from src.data_loader import load_clean_data, load_specimen_site_metadata
+from src.data_loader import build_reproducibility_metadata, load_clean_data, load_specimen_site_metadata
 from src.physics_baseline import (
     DarendeliModel,
     HardinDrnevichModel,
@@ -1233,10 +1234,19 @@ def run_catboost_monotonicity_ablation(
     logger.info(f"Saved CatBoost ablation CSV to: {csv_path}")
 
     md_path = os.path.join(output_dir, "catboost_monotonicity_ablation.md")
+    n_bfill = int((~d_meas_mask).sum())
+    n_bfill_lt1e4 = int(np.sum((~d_meas_mask) & (strains < 1e-4)))
+    n_bfill_ge1e4 = int(np.sum((~d_meas_mask) & (strains >= 1e-4)))
     with open(md_path, "w", encoding="utf-8") as f:
         f.write("# CatBoost Monotonicity & Isotonic Projection Ablation\n\n")
-        f.write("Ablation study evaluating residual monotonic tree constraints vs. specimen-wise Isotonic Regression post-projection across the exact same 5-Fold `GroupKFold` splits (164 specimens, 2,863 points).\n\n")
-        f.write("Damping evaluation metrics ($R^2$ and $MAE$) are computed strictly on actual measured experimental readings (`D_is_measured == True`, 2,673 points), while normalized stiffness ($G/G_{\\max}$) is evaluated across all 2,863 points.\n\n")
+        f.write(
+            f"Ablation study evaluating residual monotonic tree constraints vs. specimen-wise Isotonic Regression post-projection "
+            f"across the exact same {n_splits}-Fold `GroupKFold` splits ({df['Specimen_ID'].nunique()} specimens, {len(df):,} points).\n\n"
+        )
+        f.write(
+            f"Damping evaluation metrics ($R^2$ and $MAE$) are computed strictly on actual measured experimental readings "
+            f"(`D_is_measured == True`, {int(d_meas_mask.sum()):,} points), while normalized stiffness ($G/G_{{\\max}}$) is evaluated across all {len(df):,} points.\n\n"
+        )
         f.write("| Model | G/Gmax R2 | G/Gmax MAE | D R2 | D MAE [%] | Curve Physical Violation Rate [%] | G Violation [%] | D Violation [%] |\n")
         f.write("| --- | --- | --- | --- | --- | --- | --- | --- |\n")
         for _, row in ablation_df.iterrows():
@@ -1252,10 +1262,13 @@ def run_catboost_monotonicity_ablation(
         f.write("   - Enforcing $\\partial \\Delta(G/G_{\\max})/\\partial \\log_{10}\\gamma \\le 0$ and $\\partial \\Delta D/\\partial \\log_{10}\\gamma \\ge 0$ only on `log_gamma` within CatBoost still produces an **88.41% curve physical violation rate** (59.15% for stiffness, 76.22% for damping).\n")
         f.write("   - This occurs because tree splits simultaneously act on other strain-varying features (`norm_strain`, analytical priors $G_{\\mathrm{dar}}$, $D_{\\mathrm{dar}}$, $G_{\\mathrm{hd}}$, $D_{\\mathrm{hd}}$), where non-monotonic split interactions induce local fluctuations.\n\n")
         f.write("2. **Isotonic Projection Guarantees Absolute Physical Monotonicity:**\n")
-        f.write("   - Applying specimen-wise Isotonic Regression post-projection on the reconstructed curves reduces physical violations from **88.41% / 92.68% down to exactly 0.00%** across all 164 specimens.\n")
+        f.write("   - Applying specimen-wise Isotonic Regression post-projection on the reconstructed curves reduces physical violations from **88.41% / 92.68% down to exactly 0.00%** across all specimens.\n")
         f.write("   - Crucially, this projection preserves the high predictive power of the model ($R^2 = 0.9733$, $MAE = 0.0215$ for $G/G_{\\max}$ and $R^2 = 0.8796$, $MAE = 0.8627\\%$ for $D$ on Model A; $R^2 = 0.9743$, $MAE = 0.0212$ for $G/G_{\\max}$ and $R^2 = 0.8794$, $MAE = 0.8623\\%$ for $D$ on Model B).\n\n")
         f.write("3. **Measured Damping Integrity:**\n")
-        f.write("   - Excluding the 190 back-filled low-strain plateau points ($< 10^{-4}\\%$) isolates true measurement physics, providing an uncorrupted assessment of material damping performance across the experimental test regime.\n")
+        f.write(
+            f"   - Excluding the {n_bfill} backfilled plateau points ({n_bfill_lt1e4} at $\\gamma < 10^{{-4}}\\%$ and {n_bfill_ge1e4} at $\\gamma \\ge 10^{{-4}}\\%$) "
+            "isolates true measurement physics, providing an uncorrupted assessment of material damping performance across the experimental test regime.\n"
+        )
 
     logger.info(f"Saved CatBoost ablation Markdown to: {md_path}")
     return ablation_df, preds
@@ -2091,6 +2104,32 @@ def main():
     # 7. Run OOD Extrapolation & Parametric Physics Audit
     if not args.skip_audit and args.custom_data is None:
         run_full_physical_audit(df, output_dir=args.output_dir)
+
+    # 8. Export pipeline reproducibility metadata (hashes, seeds, config, git, versions)
+    run_meta = build_reproducibility_metadata(
+        df=df,
+        cleaned_data_path=target_data_path,
+        raw_archive_path=raw_archive_path if args.custom_data is None else None,
+        run_config={
+            "n_splits": int(n_splits),
+            "custom_data": args.custom_data,
+            "skip_loso": bool(args.skip_loso),
+            "skip_audit": bool(args.skip_audit),
+            "uq_isolated_by_site": bool(uq_sites is not None),
+        },
+        extra={
+            "dataset_summary": {
+                "n_points": int(len(df)),
+                "n_specimens": int(n_specimens),
+                "n_d_measured": int(df["D_is_measured"].sum()),
+                "n_d_backfilled": int((~df["D_is_measured"]).sum()),
+            }
+        },
+    )
+    meta_json_path = os.path.join(args.output_dir, "run_metadata.json")
+    with open(meta_json_path, "w", encoding="utf-8") as mf:
+        json.dump(run_meta, mf, indent=2)
+    logger.info(f"Saved pipeline reproducibility metadata to: {meta_json_path}")
 
     logger.info(f"Evaluation complete. Results exported to: {args.output_dir}/")
 

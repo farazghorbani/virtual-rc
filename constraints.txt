@@ -1,0 +1,15 @@
+# Reproducible reference environment constraints (Python 3.13.5, win_amd64)
+# Usage: pip install -r requirements.txt -c constraints.txt
+numpy==2.3.0
+pandas==2.3.1
+scipy==1.15.3
+scikit-learn==1.9.1
+joblib==1.5.1
+catboost==1.2.10
+lightgbm==4.7.0
+matplotlib==3.10.3
+openpyxl==3.1.5
+shap==0.54.1
+pytest==9.2.0
+# Reference PyTorch CPU wheel was 2.15.0+cpu; kept >=2.0.0 below so Linux/macOS CI installs cleanly:
+torch>=2.0.0

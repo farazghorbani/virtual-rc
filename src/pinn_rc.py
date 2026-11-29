@@ -22,7 +22,8 @@ Implements an end-to-end differentiable, parametric constitutive neural architec
 
 3. Composite Physics-Informed Loss:
    L = Huber(G/Gmax) + lambda_D * Huber(D) + lambda_phys * L_prior
-   optimized with AdamW, Cosine Annealing learning rate schedule, and early stopping.
+   optimized with AdamW, Cosine Annealing learning rate schedule, and
+   training- or validation-monitored checkpointing/early stopping.
 """
 
 from typing import Dict, List, Optional, Tuple, Union
@@ -163,12 +164,71 @@ class MonoPINNSurrogate:
         self.scaler = StandardScaler()
         self.model: Optional[MonoPINN] = None
         self.darendeli_model = DarendeliModel()
+        self.history_: Dict = {}
 
     def _extract_state_features(self, X: np.ndarray) -> np.ndarray:
         """Extract state features independent of strain gamma."""
         if X.shape[1] >= max(self.STATE_FEATURE_INDICES) + 1:
             return X[:, self.STATE_FEATURE_INDICES]
         return X
+
+    def _prepare_tensors(
+        self,
+        X: np.ndarray,
+        y_gg: np.ndarray,
+        y_d: np.ndarray,
+        strains: np.ndarray,
+        fit_scaler: bool = False,
+    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        """Prepare scaled state features, targets, and Darendeli prior tensors."""
+        X_state = self._extract_state_features(np.asarray(X, dtype=float))
+        X_scaled = self.scaler.fit_transform(X_state) if fit_scaler else self.scaler.transform(X_state)
+
+        pi_vals = np.maximum(X[:, 2], 0.0) if X.shape[1] > 2 else np.ones(len(X)) * 25.0
+        ocr_vals = np.maximum(X[:, 5], 1.0) if X.shape[1] > 5 else np.ones(len(X))
+        if X.shape[1] > 6:
+            # log_confining was log10(sigma0 / pa)
+            s0_vals = np.maximum((10.0 ** X[:, 6]) * 100.0, 1.0)
+        else:
+            s0_vals = np.ones(len(X)) * 100.0
+
+        raw_dar_gr = self.darendeli_model.predict_gamma_r(pi_vals, s0_vals, ocr_vals)
+        raw_dar_dmin = self.darendeli_model.predict_dmin(pi_vals, s0_vals, ocr_vals)
+
+        dar_gamma_r = torch.tensor(np.nan_to_num(raw_dar_gr, nan=0.05), dtype=torch.float32)
+        dar_dmin = torch.tensor(np.nan_to_num(raw_dar_dmin, nan=1.5), dtype=torch.float32)
+
+        t_X = torch.tensor(X_scaled, dtype=torch.float32)
+        t_gamma = torch.tensor(strains, dtype=torch.float32)
+        t_y_gg = torch.tensor(y_gg, dtype=torch.float32)
+        t_y_d = torch.tensor(y_d, dtype=torch.float32)
+        return t_X, t_gamma, t_y_gg, t_y_d, dar_gamma_r, dar_dmin
+
+    def _compute_composite_loss(
+        self,
+        pred_gg: torch.Tensor,
+        pred_d: torch.Tensor,
+        params: Dict[str, torch.Tensor],
+        target_gg: torch.Tensor,
+        target_d: torch.Tensor,
+        dar_gr: torch.Tensor,
+        dar_dmin: torch.Tensor,
+        huber_gg: nn.Module,
+        huber_d: nn.Module,
+        huber_phys: nn.Module,
+    ) -> torch.Tensor:
+        loss_gg = huber_gg(pred_gg, target_gg)
+        loss_d = huber_d(pred_d, target_d)
+        loss_gr_prior = huber_phys(
+            (params["gamma_r"] - dar_gr) / torch.clamp(dar_gr, min=1e-3),
+            torch.zeros_like(dar_gr),
+        )
+        loss_dmin_prior = huber_phys(
+            (params["D_min"] - dar_dmin) / torch.clamp(dar_dmin, min=0.5),
+            torch.zeros_like(dar_dmin),
+        )
+        loss_prior = loss_gr_prior + loss_dmin_prior
+        return loss_gg + self.lambda_d * loss_d + self.lambda_phys * loss_prior
 
     def fit(
         self,
@@ -180,15 +240,33 @@ class MonoPINNSurrogate:
     ) -> "MonoPINNSurrogate":
         """
         Train MONO-PINN using AdamW + Cosine Annealing with composite physics loss.
+
+        If ``val_data = (X_val, y_gg_val, y_d_val, strains_val)`` is supplied,
+        checkpoint selection and patience early stopping monitor validation composite
+        loss; otherwise they monitor training composite loss (FAR-18).
         """
         torch.manual_seed(self.seed)
         np.random.seed(self.seed)
 
-        # Prepare state features
-        X_state = self._extract_state_features(X)
-        X_scaled = self.scaler.fit_transform(X_state)
+        t_X, t_gamma, t_y_gg, t_y_d, dar_gamma_r, dar_dmin = self._prepare_tensors(
+            X, y_gg, y_d, strains, fit_scaler=True
+        )
 
-        in_features = X_scaled.shape[1]
+        val_tensors = None
+        if val_data is not None:
+            if not isinstance(val_data, (tuple, list)) or len(val_data) != 4:
+                raise ValueError("val_data must be a 4-tuple (X_val, y_gg_val, y_d_val, strains_val).")
+            X_val, y_gg_val, y_d_val, strains_val = val_data
+            n_val = len(X_val)
+            if n_val == 0 or not (len(y_gg_val) == len(y_d_val) == len(strains_val) == n_val):
+                raise ValueError("val_data arrays must be non-empty and have matching lengths.")
+            if X_val.shape[1] != X.shape[1]:
+                raise ValueError(f"val_data feature count ({X_val.shape[1]}) must match X ({X.shape[1]}).")
+            val_tensors = self._prepare_tensors(
+                X_val, y_gg_val, y_d_val, strains_val, fit_scaler=False
+            )
+
+        in_features = t_X.shape[1]
         self.model = MonoPINN(
             in_features=in_features,
             hidden_dim=self.hidden_dim,
@@ -210,37 +288,14 @@ class MonoPINNSurrogate:
         huber_d = nn.HuberLoss(delta=1.0)
         huber_phys = nn.HuberLoss(delta=0.2)
 
-        # Extract Darendeli prior references for gamma_r and D_min regularization
-        # Safe extraction of PI, OCR, and confining pressure
-        pi_vals = np.maximum(X[:, 2], 0.0) if X.shape[1] > 2 else np.ones(len(X)) * 25.0
-        ocr_vals = np.maximum(X[:, 5], 1.0) if X.shape[1] > 5 else np.ones(len(X))
-        if X.shape[1] > 6:
-            # log_confining was log10(sigma0 / pa)
-            s0_vals = np.maximum((10.0 ** X[:, 6]) * 100.0, 1.0)
-        else:
-            s0_vals = np.ones(len(X)) * 100.0
-
-        raw_dar_gr = self.darendeli_model.predict_gamma_r(pi_vals, s0_vals, ocr_vals)
-        raw_dar_dmin = self.darendeli_model.predict_dmin(pi_vals, s0_vals, ocr_vals)
-
-        dar_gamma_r = torch.tensor(
-            np.nan_to_num(raw_dar_gr, nan=0.05),
-            dtype=torch.float32
-        )
-        dar_dmin = torch.tensor(
-            np.nan_to_num(raw_dar_dmin, nan=1.5),
-            dtype=torch.float32
-        )
-
-        t_X = torch.tensor(X_scaled, dtype=torch.float32)
-        t_gamma = torch.tensor(strains, dtype=torch.float32)
-        t_y_gg = torch.tensor(y_gg, dtype=torch.float32)
-        t_y_d = torch.tensor(y_d, dtype=torch.float32)
-
         n_samples = len(X)
         best_loss = float("inf")
+        best_epoch = 0
         best_weights = None
         no_improve_epochs = 0
+        train_loss_hist: List[float] = []
+        val_loss_hist: List[float] = []
+        stopped_epoch = self.epochs - 1
 
         self.model.train()
         for epoch in range(self.epochs):
@@ -252,33 +307,14 @@ class MonoPINNSurrogate:
             for b_start in range(0, n_samples, self.batch_size):
                 b_idx = perm[b_start : b_start + self.batch_size]
 
-                batch_X = t_X[b_idx]
-                batch_gamma = t_gamma[b_idx]
-                batch_y_gg = t_y_gg[b_idx]
-                batch_y_d = t_y_d[b_idx]
-                batch_dar_gr = dar_gamma_r[b_idx]
-                batch_dar_dmin = dar_dmin[b_idx]
-
                 optimizer.zero_grad()
-                pred_gg, pred_d, params = self.model(batch_X, batch_gamma)
-
-                # Composite loss: Huber(G/Gmax) + lambda_D * Huber(D) + lambda_phys * Prior
-                loss_gg = huber_gg(pred_gg, batch_y_gg)
-                loss_d = huber_d(pred_d, batch_y_d)
-
-                # Relative discrepancy with Darendeli physical prior
-                loss_gr_prior = huber_phys(
-                    (params["gamma_r"] - batch_dar_gr) / torch.clamp(batch_dar_gr, min=1e-3),
-                    torch.zeros_like(batch_dar_gr)
+                pred_gg, pred_d, params = self.model(t_X[b_idx], t_gamma[b_idx])
+                total_loss = self._compute_composite_loss(
+                    pred_gg, pred_d, params,
+                    t_y_gg[b_idx], t_y_d[b_idx],
+                    dar_gamma_r[b_idx], dar_dmin[b_idx],
+                    huber_gg, huber_d, huber_phys,
                 )
-                loss_dmin_prior = huber_phys(
-                    (params["D_min"] - batch_dar_dmin) / torch.clamp(batch_dar_dmin, min=0.5),
-                    torch.zeros_like(batch_dar_dmin)
-                )
-                loss_prior = loss_gr_prior + loss_dmin_prior
-
-                total_loss = loss_gg + self.lambda_d * loss_d + self.lambda_phys * loss_prior
-
                 total_loss.backward()
                 torch.nn.utils.clip_grad_norm_(self.model.parameters(), max_norm=2.0)
                 optimizer.step()
@@ -288,19 +324,50 @@ class MonoPINNSurrogate:
 
             scheduler.step()
             avg_epoch_loss = epoch_loss / max(n_batches, 1)
+            train_loss_hist.append(float(avg_epoch_loss))
 
-            if avg_epoch_loss < best_loss - 1e-5:
-                best_loss = avg_epoch_loss
+            if val_tensors is not None:
+                v_X, v_gamma, v_y_gg, v_y_d, v_gr, v_dmin = val_tensors
+                self.model.eval()
+                with torch.no_grad():
+                    v_pg, v_pd, v_params = self.model(v_X, v_gamma)
+                    v_loss = float(
+                        self._compute_composite_loss(
+                            v_pg, v_pd, v_params,
+                            v_y_gg, v_y_d, v_gr, v_dmin,
+                            huber_gg, huber_d, huber_phys,
+                        ).item()
+                    )
+                self.model.train()
+                val_loss_hist.append(v_loss)
+                monitor_loss = v_loss
+            else:
+                monitor_loss = float(avg_epoch_loss)
+
+            if monitor_loss < best_loss - 1e-5:
+                best_loss = monitor_loss
+                best_epoch = epoch
                 best_weights = {k: v.cpu().clone() for k, v in self.model.state_dict().items()}
                 no_improve_epochs = 0
             else:
                 no_improve_epochs += 1
 
-            if no_improve_epochs >= self.patience and epoch >= 100:
+            warmup_floor = 0 if val_tensors is not None else 100
+            if no_improve_epochs >= self.patience and epoch >= warmup_floor:
+                stopped_epoch = epoch
                 break
 
         if best_weights is not None:
             self.model.load_state_dict(best_weights)
+
+        self.history_ = {
+            "monitor": "val_loss" if val_tensors is not None else "train_loss",
+            "train_loss": train_loss_hist,
+            "val_loss": val_loss_hist if val_tensors is not None else None,
+            "best_loss": float(best_loss),
+            "best_epoch": int(best_epoch),
+            "stopped_epoch": int(stopped_epoch),
+        }
 
         self.model.eval()
         return self

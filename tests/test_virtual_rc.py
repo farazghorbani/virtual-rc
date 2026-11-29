@@ -1601,6 +1601,228 @@ class TestPhase2PipelineAndDataLoaderFixes:
         assert int(loaded_flag["D_is_measured"].sum()) == len(str_flag) - 1
 
 
+class TestPhase3ReproducibilityCIFixtureAndPINN:
+    """Regression tests for Phase 3 fixes (FAR-8, FAR-9, FAR-11, FAR-16, FAR-17, FAR-18)."""
+
+    def test_far8_dependencies_and_reproducibility_metadata(self, tmp_path, sharif_dataset):
+        """FAR-8: Verify minimum sklearn/joblib constraints and rich dataset-hashed reproducibility metadata."""
+        import json
+        from joblib import Parallel, delayed
+        from sklearn.metrics import root_mean_squared_error
+        from src.data_loader import build_reproducibility_metadata
+
+        assert callable(Parallel) and callable(delayed) and callable(root_mean_squared_error)
+
+        with open("requirements.txt", "r", encoding="utf-8") as f:
+            req_txt = f.read()
+        assert "scikit-learn>=1.4.0" in req_txt
+        assert "joblib>=" in req_txt
+
+        assert os.path.exists("constraints.txt")
+        with open("constraints.txt", "r", encoding="utf-8") as f:
+            lock_txt = f.read()
+        assert "scikit-learn==" in lock_txt and "joblib==" in lock_txt
+
+        meta = build_reproducibility_metadata(
+            df=sharif_dataset,
+            cleaned_data_path="data/sharif_lab_template.csv",
+            raw_archive_path="data/fixtures/sample_italian_clays.xlsx",
+            seeds={"custom_seed": 123},
+            run_config={"protocol": "unit_test"},
+        )
+        assert meta["dataset_hashes"]["cleaned_csv_sha256"] is not None
+        assert meta["dataset_hashes"]["raw_archive_sha256"] is not None
+        assert len(meta["dataset_hashes"]["dataframe_sha256"]) == 64
+        assert meta["seeds"]["default_random_seed"] == 42
+        assert meta["seeds"]["custom_seed"] == 123
+        assert meta["run_config"]["protocol"] == "unit_test"
+        assert meta["library_versions"]["joblib"] != "not_installed"
+        assert meta["library_versions"]["scikit-learn"] != "not_installed"
+
+        out_json = tmp_path / "run_metadata.json"
+        out_json.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+        reloaded = json.loads(out_json.read_text(encoding="utf-8"))
+        assert reloaded["dataset_hashes"]["dataframe_sha256"] == meta["dataset_hashes"]["dataframe_sha256"]
+
+    def test_far9_tracked_excel_fixture_extraction_and_site_metadata(self, tmp_path):
+        """FAR-9: Tracked minimal Excel fixture validates extract_and_clean_italian_clays and site extraction on fresh clones."""
+        from src.data_loader import extract_and_clean_italian_clays, load_specimen_site_metadata
+
+        fixture_xlsx = "data/fixtures/sample_italian_clays.xlsx"
+        assert os.path.exists(fixture_xlsx), f"Tracked Excel fixture missing: {fixture_xlsx}"
+
+        out_csv = tmp_path / "cleaned_fixture.csv"
+        cleaned = extract_and_clean_italian_clays(
+            raw_path=fixture_xlsx,
+            output_path=str(out_csv),
+            save_csv=True,
+        )
+        assert os.path.exists(out_csv)
+        assert list(cleaned.columns) == STANDARDIZED_SCHEMA
+        # SPEC_004 had invalid PI='-' so only SPEC_001..003 survive (12 rows total)
+        assert cleaned["Specimen_ID"].nunique() == 3
+        assert len(cleaned) == 12
+        assert int(cleaned["D_is_measured"].sum()) == 11
+        # SPEC_001 small-strain missing D backfilled cleanly from 1.4%
+        sp1 = cleaned[cleaned["Specimen_ID"] == "SPEC_001"].sort_values("Shear_Strain_pct")
+        assert sp1.iloc[0]["D_is_measured"] == False  # noqa: E712
+        assert sp1.iloc[0]["Damping_Ratio_pct"] == pytest.approx(1.4)
+        assert sp1.iloc[0]["Gmax_MPa"] == pytest.approx(81.0)
+        # SPEC_002 USCS='S?' (PI=55)->'CH', missing e0 imputed via phase relation = 2.7*(1.4)/1.8 - 1 = 1.1
+        sp2 = cleaned[cleaned["Specimen_ID"] == "SPEC_002"].iloc[0]
+        assert sp2["Soil_Type"] == "CH"
+        assert sp2["Void_Ratio"] == pytest.approx(1.1, rel=1e-4)
+        assert sp2["OCR"] == pytest.approx(2.0)
+
+        meta_df = load_specimen_site_metadata(raw_path=fixture_xlsx)
+        assert set(meta_df["Specimen_ID"]) == {"SPEC_001", "SPEC_002", "SPEC_003", "SPEC_004"}
+        site_map = dict(zip(meta_df["Specimen_ID"], meta_df["Site"]))
+        assert site_map["SPEC_001"] == "Site_Alpha"
+        assert site_map["SPEC_002"] == "Site_Alpha"
+        assert site_map["SPEC_003"] == "Site_Beta"
+
+    def test_far11_fresh_tmp_path_pipeline_smoke_and_ci_artifacts(self, tmp_path, sharif_dataset):
+        """FAR-11: CI workflow exists and end-to-end artifacts generate cleanly from scratch into tmp_path."""
+        import json
+        from src.audit_v2 import audit_gmax_definitions, export_reproducibility_artifacts
+        from src.evaluate import (
+            export_strain_regime_metrics,
+            export_uq_comparison,
+            run_catboost_monotonicity_ablation,
+            run_cross_validation,
+            run_gmax_anchoring_sensitivity,
+        )
+
+        assert os.path.exists(".github/workflows/ci.yml")
+        ci_text = open(".github/workflows/ci.yml", "r", encoding="utf-8").read()
+        assert "pytest -v -rs" in ci_text
+
+        eval_dir = tmp_path / "eval_out"
+        abl_df, _ = run_catboost_monotonicity_ablation(sharif_dataset, n_splits=2, output_dir=str(eval_dir))
+        assert len(abl_df) == 5
+        assert (eval_dir / "catboost_monotonicity_ablation.csv").exists()
+        assert (eval_dir / "catboost_monotonicity_ablation.md").exists()
+
+        _, preds, _ = run_cross_validation(
+            sharif_dataset,
+            n_splits=2,
+            models_to_run=["baseline", "catboost", "lightgbm", "extratrees", "ensemble"],
+            compute_cqr=True,
+            compute_shap=False,
+        )
+        uq_df = export_uq_comparison(sharif_dataset, preds, output_dir=str(eval_dir))
+        assert len(uq_df) > 0
+        assert (eval_dir / "uq_comparison.csv").exists()
+        assert (eval_dir / "uq_split_roles.csv").exists()
+        assert (eval_dir / "uq_pooled_oof_diagnostic.csv").exists()
+
+        reg_df = export_strain_regime_metrics(
+            sharif_dataset,
+            preds,
+            models_to_run=["baseline", "ensemble"],
+            output_dir=str(eval_dir),
+        )
+        assert len(reg_df) > 0 and (eval_dir / "strain_regime_metrics.csv").exists()
+
+        sens_df = run_gmax_anchoring_sensitivity(
+            sharif_dataset,
+            pred_gg_vrc=preds["ensemble"]["gg"],
+            pred_gg_dar=preds["baseline"]["gg"],
+            output_dir=str(eval_dir),
+            n_mc=5,
+        )
+        assert len(sens_df) > 0 and (eval_dir / "gmax_anchoring_sensitivity.csv").exists()
+
+        # Fresh audit_v2 Step 1 smoke test into isolated tmp_path
+        audit_dir = tmp_path / "audit_v2_fresh"
+        specs = sorted(sharif_dataset["Specimen_ID"].unique())
+        meta_syn = pd.DataFrame({
+            "Specimen_ID": specs,
+            "Site": [f"Site_{i}" for i in range(len(specs))],
+            "Borehole": [f"BH_{i}" for i in range(len(specs))],
+            "LAT": 44.0,
+            "LONG": 10.0,
+            "Test_Type": "RC",
+        })
+        audit_gmax_definitions(
+            sharif_dataset,
+            raw_archive_path=str(tmp_path / "nonexistent_archive.xlsx"),
+            output_dir=str(audit_dir),
+        )
+        paths = export_reproducibility_artifacts(
+            sharif_dataset,
+            meta_syn,
+            raw_archive_path="data/fixtures/sample_italian_clays.xlsx",
+            cleaned_data_path="data/sharif_lab_template.csv",
+            output_dir=str(audit_dir),
+        )
+        assert os.path.exists(paths["run_metadata_json"])
+        repro = json.loads(open(paths["run_metadata_json"], "r", encoding="utf-8").read())
+        assert "dataset_hashes" in repro and "seeds" in repro and "joblib" in repro["library_versions"]
+
+    def test_far16_far17_license_and_audit_doc_consistency(self):
+        """FAR-16 & FAR-17: LICENSE matches MIT badge, archive provenance is documented, and stale notes are synced."""
+        assert os.path.exists("LICENSE")
+        lic_txt = open("LICENSE", "r", encoding="utf-8").read()
+        assert "MIT License" in lic_txt and "Permission is hereby granted, free of charge" in lic_txt
+
+        readme_txt = open("README.md", "r", encoding="utf-8").read()
+        assert "LICENSE" in readme_txt
+        assert "sample_italian_clays.xlsx" in readme_txt
+        assert "2,863" in readme_txt and "164" in readme_txt and "55" in readme_txt
+        assert "df9402610d3fba7f03ec8f50b19e625e1df468076f76a90fc4755a4bf94024d4" in readme_txt
+        assert "65 tests" not in readme_txt
+
+        if os.path.exists("results/catboost_monotonicity_ablation.md"):
+            ab_txt = open("results/catboost_monotonicity_ablation.md", "r", encoding="utf-8").read()
+            assert "190 back-filled low-strain plateau points ($< 10^{-4}\\%$)" not in ab_txt
+
+        if os.path.exists("results/audit_v2_summary.md"):
+            av2_txt = open("results/audit_v2_summary.md", "r", encoding="utf-8").read()
+            assert "Historical Draft vs. Code Reconciliations (Resolved)" in av2_txt
+
+    def test_far18_mono_pinn_val_data_early_stopping(self, sharif_dataset):
+        """FAR-18: MonoPINNSurrogate.fit honors val_data validation loss monitoring and early stopping."""
+        from src.surrogate_rc import FeatureEngineer
+
+        fe = FeatureEngineer()
+        X, _ = fe.transform(sharif_dataset)
+        y_gg = sharif_dataset["G_Gmax"].values
+        y_d = sharif_dataset["Damping_Ratio_pct"].values
+        strains = sharif_dataset["Shear_Strain_pct"].values
+
+        tr_mask = (sharif_dataset["Specimen_ID"].isin(["SUT-CLAY-01", "SUT-CLAY-02", "SUT-CLAY-03", "SUT-CLAY-04", "SUT-CLAY-05", "SUT-CLAY-06"])).values
+        va_mask = ~tr_mask
+
+        # Reject invalid val_data shapes cleanly
+        bad_pinn = MonoPINNSurrogate(hidden_dim=16, num_layers=2, epochs=10)
+        with pytest.raises(ValueError):
+            bad_pinn.fit(X[tr_mask], y_gg[tr_mask], y_d[tr_mask], strains[tr_mask], val_data=(X[va_mask],))
+        with pytest.raises(ValueError):
+            bad_pinn.fit(X[tr_mask], y_gg[tr_mask], y_d[tr_mask], strains[tr_mask], val_data=(X[va_mask][:0], y_gg[va_mask][:0], y_d[va_mask][:0], strains[va_mask][:0]))
+
+        # Baseline val_data=None monitors train_loss
+        m_none = MonoPINNSurrogate(hidden_dim=16, num_layers=2, epochs=15, batch_size=32, seed=42)
+        m_none.fit(X[tr_mask], y_gg[tr_mask], y_d[tr_mask], strains[tr_mask], val_data=None)
+        assert m_none.history_["monitor"] == "train_loss"
+        assert m_none.history_["val_loss"] is None
+        assert len(m_none.history_["train_loss"]) == 15
+
+        # Validation-monitored early stopping tracks val_loss and stops before max epochs on diverging validation target
+        y_d_div = np.full_like(y_d[va_mask], 80.0)
+        m_val = MonoPINNSurrogate(hidden_dim=16, num_layers=2, epochs=60, lr=0.05, patience=3, batch_size=32, seed=42)
+        m_val.fit(
+            X[tr_mask], y_gg[tr_mask], y_d[tr_mask], strains[tr_mask],
+            val_data=(X[va_mask], y_gg[va_mask], y_d_div, strains[va_mask]),
+        )
+        assert m_val.history_["monitor"] == "val_loss"
+        assert m_val.history_["val_loss"] is not None
+        assert len(m_val.history_["val_loss"]) == len(m_val.history_["train_loss"])
+        assert m_val.history_["stopped_epoch"] < 59
+        assert m_val.history_["best_loss"] == pytest.approx(min(m_val.history_["val_loss"]))
+
+
+
 
 
 

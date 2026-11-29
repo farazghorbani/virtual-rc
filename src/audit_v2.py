@@ -29,6 +29,9 @@ from sklearn.metrics import r2_score, mean_absolute_error, root_mean_squared_err
 from sklearn.model_selection import GroupKFold, LeaveOneGroupOut
 
 from src.data_loader import (
+    DEFAULT_DATA_PATH,
+    DEFAULT_RAW_ARCHIVE_PATH,
+    build_reproducibility_metadata,
     load_clean_data,
     load_specimen_site_metadata,
     recompute_gmax_definition,
@@ -469,12 +472,12 @@ def audit_gmax_definitions(
     md_path = os.path.join(output_dir, "gmax_definition_audit.md")
     with open(md_path, "w", encoding="utf-8") as f:
         f.write("# Step 1.1: $G_{\\max}$ Definition Audit\n\n")
-        f.write("## Code vs. Draft Discrepancies Identified\n\n")
-        f.write("1. **README / Draft Threshold (`gamma <= 1e-4%`) vs. Actual Dataset Coverage:**\n")
+        f.write("## Code vs. Draft Reconciliation & Coverage\n\n")
+        f.write("1. **Historical Draft Threshold (`gamma <= 1e-4%`) vs. Actual Dataset Coverage:**\n")
         f.write(f"   - **{summary['n_lacks_gamma_le_1e4']} / {summary['n_specimens']} specimens ({summary['pct_lacks_gamma_le_1e4']:.2f}%)** have their smallest valid strain reading strictly above $10^{{-4}}\\%$ (median minimum strain $= {audit_df['Min_Strain_pct'].median():.2e}\\%$, max minimum strain $= {audit_df['Min_Strain_pct'].max():.2e}\\%$).\n")
         f.write(f"   - All {summary['n_specimens']} specimens have readings at $\\gamma \\le 10^{{-3}}\\%$ (`n_lacks_gamma_le_1e3 = {summary['n_lacks_gamma_le_1e3']}`) and $\\gamma \\le 0.002\\%$ (`n_lacks_gamma_le_002 = {summary['n_lacks_gamma_le_002']}`).\n")
-        f.write("2. **`src/data_loader.py` Comment vs. Implementation:**\n")
-        f.write("   - Line 172 comment states `# Determine specimen-level Gmax (small-strain plateau maximum at gamma <= 0.002%)`, while lines 173–175 compute `s.iloc[:min(3, len(s))].max()` (maximum shear modulus among the **first 3 strain-ordered readings**).\n")
+        f.write("2. **Reconciled `first3_max` Extraction Convention (`src/data_loader.py`):**\n")
+        f.write("   - Earlier draft comments described a `gamma <= 0.002%` rule; `src/data_loader.py` (`apply_gmax_normalization`) consistently computes the maximum shear modulus among the **first 3 strain-ordered readings** (`first3_max`).\n")
         f.write(f"   - Under `first3_max`, the maximum occurs at index 0 for **{summary['argmax_idx_0_count']}** specimens, index 1 for **{summary['argmax_idx_1_count']}**, and index 2 for **{summary['argmax_idx_2_count']}** (so for **{summary['n_first3_differs_from_first_valid']} / {summary['n_specimens']}** specimens, `first3_max != first_valid_reading`).\n")
         f.write(f"   - In `{summary['n_first3_strain_gt_1e4']}` specimens the `first3_max` peak occurs at $\\gamma > 10^{{-4}}\\%$ (and `{summary['n_first3_strain_gt_1e3']}` at $\\gamma > 10^{{-3}}\\%$, `{summary['n_first3_strain_gt_002']}` at $\\gamma > 0.002\\%$; archive consolidation modulus `G0,c` is present for `{summary['n_raw_G0c_available']}/{summary['n_specimens']}` specimens).\n")
         f.write("3. **Quantitative Perturbation Between `first3_max` and `first_valid_reading`:**\n")
@@ -488,8 +491,11 @@ def audit_gmax_definitions(
 def export_reproducibility_artifacts(
     df: pd.DataFrame,
     meta_df: pd.DataFrame,
-    raw_archive_path: str = "data/external/Italian_Clays_Archive.xlsx",
+    raw_archive_path: str = DEFAULT_RAW_ARCHIVE_PATH,
     output_dir: str = "results/audit_v2",
+    cleaned_data_path: str = DEFAULT_DATA_PATH,
+    seeds: Optional[Dict[str, int]] = None,
+    run_config: Optional[Dict] = None,
 ) -> Dict[str, str]:
     """
     Save exact specimen IDs & site IDs for every train/calibration/test split,
@@ -607,27 +613,41 @@ def export_reproducibility_artifacts(
         df_fv.groupby("Specimen_ID", as_index=False)["Gmax_MPa"].first().rename(columns={"Gmax_MPa": "Gmax_first_valid_MPa"}),
         on="Specimen_ID",
     )
+    n_spec_c = len(spec_df)
+    n_pt_c = len(df)
+    n_d_meas_c = int(df["D_is_measured"].sum())
+    n_d_bfill_c = int((~df["D_is_measured"]).sum())
     spec_cols = [
-        ("Density_Mg_m3", "Specimen (N=164)", spec_df["Density_Mg_m3"].values),
-        ("Void_Ratio", "Specimen (N=164)", spec_df["Void_Ratio"].values),
-        ("PI_pct", "Specimen (N=164)", spec_df["PI_pct"].values),
-        ("LL_pct", "Specimen (N=164)", spec_df["LL_pct"].values),
-        ("Water_Content_pct", "Specimen (N=164)", spec_df["Water_Content_pct"].values),
-        ("OCR", "Specimen (N=164)", spec_df["OCR"].values),
-        ("Confining_Pressure_kPa", "Specimen (N=164)", spec_df["Confining_Pressure_kPa"].values),
-        ("Gmax_MPa (first3_max)", "Specimen (N=164)", spec_df["Gmax_MPa"].values),
-        ("Gmax_MPa (first_valid_reading)", "Specimen (N=164)", spec_df["Gmax_first_valid_MPa"].values),
-        ("Points_per_Specimen", "Specimen (N=164)", spec_meta["N_Points"].values.astype(float)),
-        ("Shear_Strain_pct", "Point (N=2863)", df["Shear_Strain_pct"].values),
-        ("Shear_Modulus_MPa", "Point (N=2863)", df["Shear_Modulus_MPa"].values),
-        ("G_Gmax (first3_max)", "Point (N=2863)", df["G_Gmax"].values),
-        ("G_Gmax (first_valid_reading)", "Point (N=2863)", df_fv["G_Gmax"].values),
-        ("Damping_Ratio_pct (measured)", "Point (N=2673)", df.loc[df["D_is_measured"], "Damping_Ratio_pct"].values),
-        ("Damping_Ratio_pct (backfilled)", "Point (N=190)", df.loc[~df["D_is_measured"], "Damping_Ratio_pct"].values),
+        ("Density_Mg_m3", f"Specimen (N={n_spec_c})", spec_df["Density_Mg_m3"].values),
+        ("Void_Ratio", f"Specimen (N={n_spec_c})", spec_df["Void_Ratio"].values),
+        ("PI_pct", f"Specimen (N={n_spec_c})", spec_df["PI_pct"].values),
+        ("LL_pct", f"Specimen (N={n_spec_c})", spec_df["LL_pct"].values),
+        ("Water_Content_pct", f"Specimen (N={n_spec_c})", spec_df["Water_Content_pct"].values),
+        ("OCR", f"Specimen (N={n_spec_c})", spec_df["OCR"].values),
+        ("Confining_Pressure_kPa", f"Specimen (N={n_spec_c})", spec_df["Confining_Pressure_kPa"].values),
+        ("Gmax_MPa (first3_max)", f"Specimen (N={n_spec_c})", spec_df["Gmax_MPa"].values),
+        ("Gmax_MPa (first_valid_reading)", f"Specimen (N={n_spec_c})", spec_df["Gmax_first_valid_MPa"].values),
+        ("Points_per_Specimen", f"Specimen (N={n_spec_c})", spec_meta["N_Points"].values.astype(float)),
+        ("Shear_Strain_pct", f"Point (N={n_pt_c})", df["Shear_Strain_pct"].values),
+        ("Shear_Modulus_MPa", f"Point (N={n_pt_c})", df["Shear_Modulus_MPa"].values),
+        ("G_Gmax (first3_max)", f"Point (N={n_pt_c})", df["G_Gmax"].values),
+        ("G_Gmax (first_valid_reading)", f"Point (N={n_pt_c})", df_fv["G_Gmax"].values),
+        ("Damping_Ratio_pct (measured)", f"Point (N={n_d_meas_c})", df.loc[df["D_is_measured"], "Damping_Ratio_pct"].values),
+        ("Damping_Ratio_pct (backfilled)", f"Point (N={n_d_bfill_c})", df.loc[~df["D_is_measured"], "Damping_Ratio_pct"].values),
     ]
     stat_rows = []
     for var_name, level, arr in spec_cols:
         arr = np.asarray(arr, dtype=float)
+        if len(arr) == 0:
+            stat_rows.append({
+                "Variable": var_name,
+                "Level": level,
+                "Count": 0,
+                "Min": np.nan, "P05": np.nan, "P25": np.nan,
+                "Median": np.nan, "Mean": np.nan, "Std": np.nan,
+                "P75": np.nan, "P95": np.nan, "Max": np.nan,
+            })
+            continue
         stat_rows.append({
             "Variable": var_name,
             "Level": level,
@@ -637,7 +657,7 @@ def export_reproducibility_artifacts(
             "P25": round(float(np.percentile(arr, 25)), 6),
             "Median": round(float(np.median(arr)), 6),
             "Mean": round(float(np.mean(arr)), 6),
-            "Std": round(float(np.std(arr, ddof=1)), 6),
+            "Std": round(float(np.std(arr, ddof=1)), 6) if len(arr) > 1 else 0.0,
             "P75": round(float(np.percentile(arr, 75)), 6),
             "P95": round(float(np.percentile(arr, 95)), 6),
             "Max": round(float(np.max(arr)), 6),
@@ -684,57 +704,41 @@ def export_reproducibility_artifacts(
     model_cfg_csv = os.path.join(output_dir, "model_weights_and_features.csv")
     pd.DataFrame(model_rows).to_csv(model_cfg_csv, index=False)
 
-    # 6. Run metadata JSON + Markdown with exact library versions and git info
-    libs = [
-        "numpy", "pandas", "scipy", "scikit-learn", "catboost",
-        "lightgbm", "torch", "shap", "matplotlib", "openpyxl", "pytest",
-    ]
-    lib_versions = {}
-    for pkg in libs:
-        mod_name = "sklearn" if pkg == "scikit-learn" else pkg
-        try:
-            mod = importlib.import_module(mod_name)
-            lib_versions[pkg] = getattr(mod, "__version__", "unknown")
-        except Exception:
-            lib_versions[pkg] = "not_installed"
-
-    try:
-        git_commit = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
-        git_dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], text=True).strip())
-    except Exception:
-        git_commit = "unknown"
-        git_dirty = None
-
-    metadata = {
-        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
-        "git_commit": git_commit,
-        "git_dirty": git_dirty,
-        "python_version": sys.version,
-        "platform": platform.platform(),
-        "processor": platform.processor(),
-        "raw_archive_path": raw_archive_path,
-        "dataset_summary": {
-            "n_points": int(len(df)),
-            "n_d_measured": int(df["D_is_measured"].sum()),
-            "n_d_backfilled": int((~df["D_is_measured"]).sum()),
-            "n_specimens": int(df["Specimen_ID"].nunique()),
-            "n_sites": int(len(np.unique(sites))),
-            "uscs_specimen_counts": {str(k): int(v) for k, v in uscs_counts.items()},
-            "test_type_specimen_counts": {str(k): int(v) for k, v in tt_counts.items()},
-        },
-        "feature_counts": {
-            "full_engineered_features": len(fe.feature_names),
-            "base_soil_strain_features": len(BASE_SOIL_STRAIN_FEATURES),
-            "blackbox_raw_features": len(BLACKBOX_RAW_FEATURES),
-        },
-        "feature_names": {
-            "full_engineered_features": fe.feature_names,
-            "base_soil_strain_features": BASE_SOIL_STRAIN_FEATURES,
-            "blackbox_raw_features": BLACKBOX_RAW_FEATURES,
-        },
-        "ensemble_weights": ENSEMBLE_WEIGHTS,
-        "library_versions": lib_versions,
+    # 6. Run metadata JSON + Markdown with dataset SHA-256 hashes, seeds, config, versions & git info
+    dataset_summary = {
+        "n_points": int(len(df)),
+        "n_d_measured": int(df["D_is_measured"].sum()),
+        "n_d_backfilled": int((~df["D_is_measured"]).sum()),
+        "n_specimens": int(df["Specimen_ID"].nunique()),
+        "n_sites": int(len(np.unique(sites))),
+        "uscs_specimen_counts": {str(k): int(v) for k, v in uscs_counts.items()},
+        "test_type_specimen_counts": {str(k): int(v) for k, v in tt_counts.items()},
     }
+    feature_counts = {
+        "full_engineered_features": len(fe.feature_names),
+        "base_soil_strain_features": len(BASE_SOIL_STRAIN_FEATURES),
+        "blackbox_raw_features": len(BLACKBOX_RAW_FEATURES),
+    }
+    feature_names_map = {
+        "full_engineered_features": fe.feature_names,
+        "base_soil_strain_features": BASE_SOIL_STRAIN_FEATURES,
+        "blackbox_raw_features": BLACKBOX_RAW_FEATURES,
+    }
+    metadata = build_reproducibility_metadata(
+        df=df,
+        cleaned_data_path=cleaned_data_path,
+        raw_archive_path=raw_archive_path,
+        seeds=seeds,
+        run_config=run_config,
+        extra={
+            "dataset_summary": dataset_summary,
+            "feature_counts": feature_counts,
+            "feature_names": feature_names_map,
+            "ensemble_weights": ENSEMBLE_WEIGHTS,
+        },
+    )
+    lib_versions = metadata["library_versions"]
+    hashes = metadata["dataset_hashes"]
 
     meta_json = os.path.join(output_dir, "run_metadata.json")
     with open(meta_json, "w", encoding="utf-8") as f:
@@ -744,9 +748,11 @@ def export_reproducibility_artifacts(
     with open(meta_md, "w", encoding="utf-8") as f:
         f.write("# Reproducibility Metadata & Software Environment\n\n")
         f.write(f"- **Timestamp (UTC):** `{metadata['timestamp_utc']}`\n")
-        f.write(f"- **Git Commit:** `{git_commit}` (dirty: `{git_dirty}`)\n")
+        f.write(f"- **Git Commit:** `{metadata['git_commit']}` (working_tree_dirty: `{metadata['git_dirty']}`, code_dirty: `{metadata['code_git_dirty']}`)\n")
         f.write(f"- **Python:** `{sys.version.split()[0]}` on `{platform.platform()}`\n")
         f.write(f"- **Dataset:** {len(df)} points, {df['Specimen_ID'].nunique()} specimens, {len(np.unique(sites))} sites (`D_is_measured`: {int(df['D_is_measured'].sum())}, backfilled: {int((~df['D_is_measured']).sum())})\n")
+        f.write(f"- **Dataset SHA-256 Hashes:** raw_archive=`{hashes['raw_archive_sha256']}`, cleaned_csv=`{hashes['cleaned_csv_sha256']}`, dataframe=`{hashes['dataframe_sha256']}`\n")
+        f.write(f"- **Seeds & Config:** `{metadata['seeds']}` | `{metadata['run_config']}`\n")
         f.write(f"- **Feature Counts:** Full Virtual-RC = **{len(fe.feature_names)}**, Base Soil+Strain = **{len(BASE_SOIL_STRAIN_FEATURES)}**, Black-Box Raw = **{len(BLACKBOX_RAW_FEATURES)}**\n")
         f.write(f"- **Ensemble Weights:** CatBoost `{ENSEMBLE_WEIGHTS['catboost']}`, ExtraTrees `{ENSEMBLE_WEIGHTS['extratrees']}`, LightGBM `{ENSEMBLE_WEIGHTS['lightgbm']}`\n\n")
         f.write("## Library Versions\n\n")

@@ -19,8 +19,8 @@ Damping evaluation metrics ($R^2$ and $MAE$) are computed strictly on actual mea
    - This occurs because tree splits simultaneously act on other strain-varying features (`norm_strain`, analytical priors $G_{\mathrm{dar}}$, $D_{\mathrm{dar}}$, $G_{\mathrm{hd}}$, $D_{\mathrm{hd}}$), where non-monotonic split interactions induce local fluctuations.
 
 2. **Isotonic Projection Guarantees Absolute Physical Monotonicity:**
-   - Applying specimen-wise Isotonic Regression post-projection on the reconstructed curves reduces physical violations from **88.41% / 92.68% down to exactly 0.00%** across all 164 specimens.
+   - Applying specimen-wise Isotonic Regression post-projection on the reconstructed curves reduces physical violations from **88.41% / 92.68% down to exactly 0.00%** across all specimens.
    - Crucially, this projection preserves the high predictive power of the model ($R^2 = 0.9733$, $MAE = 0.0215$ for $G/G_{\max}$ and $R^2 = 0.8796$, $MAE = 0.8627\%$ for $D$ on Model A; $R^2 = 0.9743$, $MAE = 0.0212$ for $G/G_{\max}$ and $R^2 = 0.8794$, $MAE = 0.8623\%$ for $D$ on Model B).
 
 3. **Measured Damping Integrity:**
-   - Excluding the 190 back-filled low-strain plateau points ($< 10^{-4}\%$) isolates true measurement physics, providing an uncorrupted assessment of material damping performance across the experimental test regime.
+   - Excluding the 190 backfilled plateau points (91 at $\gamma < 10^{-4}\%$ and 99 at $\gamma \ge 10^{-4}\%$) isolates true measurement physics, providing an uncorrupted assessment of material damping performance across the experimental test regime.
