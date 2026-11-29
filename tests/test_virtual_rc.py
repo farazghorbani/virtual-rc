@@ -1409,6 +1409,199 @@ class TestPhase1ScientificFixes:
         assert set(["baseline", "stress_monotone"]).issubset(set(audit_res["constraint_ablation_df"]["Config"]))
 
 
+class TestPhase2PipelineAndDataLoaderFixes:
+    """Regression tests for Phase 2 fixes (FAR-6, FAR-7, FAR-10)."""
+
+    def test_far6_ensemble_dependency_expansion_and_validation(self, sharif_dataset):
+        """FAR-6: ensemble-only/partial models_to_run expand dependencies cleanly and reject invalid inputs."""
+        from src.evaluate import run_cross_validation
+
+        with pytest.raises(ValueError):
+            run_cross_validation(sharif_dataset, n_splits=2, models_to_run=[], compute_cqr=False, compute_shap=False)
+        with pytest.raises(ValueError):
+            run_cross_validation(
+                sharif_dataset, n_splits=2, models_to_run=["invalid_model"], compute_cqr=False, compute_shap=False
+            )
+
+        m_ens, p_ens, _ = run_cross_validation(
+            sharif_dataset,
+            n_splits=2,
+            models_to_run=["ensemble"],
+            compute_cqr=True,
+            compute_shap=False,
+        )
+        m_full, p_full, _ = run_cross_validation(
+            sharif_dataset,
+            n_splits=2,
+            models_to_run=["catboost", "lightgbm", "extratrees", "ensemble"],
+            compute_cqr=True,
+            compute_shap=False,
+        )
+
+        assert m_ens["Model"].tolist() == ["Physics-Constrained Ensemble"]
+        assert np.all(p_ens["ensemble"]["gg"] > 0.0)
+        np.testing.assert_allclose(p_ens["ensemble"]["gg"], p_full["ensemble"]["gg"], atol=1e-12)
+        np.testing.assert_allclose(p_ens["ensemble"]["d"], p_full["ensemble"]["d"], atol=1e-12)
+        np.testing.assert_allclose(p_ens["ensemble"]["g_anchored"], p_full["ensemble"]["g_anchored"], atol=1e-12)
+        np.testing.assert_allclose(p_ens["ensemble"]["cqr_gg_ci_lower"], p_full["ensemble"]["cqr_gg_ci_lower"], atol=1e-12)
+        np.testing.assert_allclose(p_ens["ensemble"]["cqr_gg_ci_upper"], p_full["ensemble"]["cqr_gg_ci_upper"], atol=1e-12)
+
+        row_ens = m_ens.iloc[0]
+        row_full = m_full[m_full["Model"] == "Physics-Constrained Ensemble"].iloc[0]
+        assert float(row_ens["G_Gmax_MAE"]) == pytest.approx(float(row_full["G_Gmax_MAE"]))
+        assert float(row_ens["D_MAE_pct"]) == pytest.approx(float(row_full["D_MAE_pct"]))
+
+        # Partial subset including catboost + ensemble must also execute lightgbm & extratrees
+        _, p_part, _ = run_cross_validation(
+            sharif_dataset,
+            n_splits=2,
+            models_to_run=["catboost", "ensemble"],
+            compute_cqr=False,
+            compute_shap=False,
+        )
+        np.testing.assert_allclose(p_part["ensemble"]["gg"], p_full["ensemble"]["gg"], atol=1e-12)
+
+        # Single non-ensemble model should not leave unexecuted zero-arrays for ensemble in preds
+        m_cb, p_cb, _ = run_cross_validation(
+            sharif_dataset,
+            n_splits=2,
+            models_to_run=["catboost"],
+            compute_cqr=False,
+            compute_shap=False,
+        )
+        assert m_cb["Model"].tolist() == ["CatBoost (Monotonic)"]
+        assert "ensemble" not in p_cb
+
+    def test_far7_missing_custom_data_path_no_silent_fallback_and_cli_fail(self, tmp_path):
+        """FAR-7: Missing custom data_path raises FileNotFoundError cleanly without writing fallback CSV."""
+        import subprocess
+        import sys
+
+        missing_csv = tmp_path / "missing_custom_dataset.csv"
+        assert not missing_csv.exists()
+
+        with pytest.raises(FileNotFoundError):
+            load_clean_data(data_path=str(missing_csv))
+        assert not missing_csv.exists(), "load_clean_data must not create missing custom path via fallback"
+
+        # CLI --custom-data must exit non-zero and not materialize the missing file
+        proc = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "src.evaluate",
+                "--custom-data",
+                str(missing_csv),
+                "--skip-loso",
+                "--skip-audit",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        assert proc.returncode != 0
+        assert not missing_csv.exists()
+
+    def test_far10_row_order_independent_gmax_and_csv_validation(self, tmp_path):
+        """FAR-10: Shared strain-sorted Gmax/G_Gmax normalization + strict CSV validation & edge cases."""
+        from src.data_loader import LEGACY_CORE_SCHEMA, recompute_gmax_definition
+
+        # 1. Row-order invariance when Gmax_MPa / G_Gmax omitted (legacy CSV template)
+        base_df = pd.DataFrame({
+            "Specimen_ID": ["S1"] * 5 + ["S2"] * 4,
+            "Soil_Type": ["CL"] * 5 + ["CH"] * 4,
+            "Density_Mg_m3": [1.95] * 5 + [1.85] * 4,
+            "Void_Ratio": [0.65] * 5 + [0.85] * 4,
+            "PI_pct": [20.0] * 5 + [42.0] * 4,
+            "Confining_Pressure_kPa": [150.0] * 5 + [250.0] * 4,
+            "Shear_Strain_pct": [0.0001, 0.0003, 0.001, 0.01, 0.1, 0.0002, 0.0008, 0.02, 0.2],
+            "Shear_Modulus_MPa": [100.0, 105.0, 98.0, 65.0, 25.0, 60.0, 58.0, 35.0, 14.0],
+            "Damping_Ratio_pct": [np.nan, 1.4, 1.9, 5.2, 11.5, 2.1, 2.4, 7.8, 13.0],
+        })
+        p_ord = tmp_path / "ordered.csv"
+        p_shuf = tmp_path / "shuffled.csv"
+        base_df.to_csv(p_ord, index=False)
+        base_df.sample(frac=1.0, random_state=7).to_csv(p_shuf, index=False)
+
+        loaded_ord = load_clean_data(str(p_ord))
+        loaded_shuf = load_clean_data(str(p_shuf))
+        pd.testing.assert_frame_equal(loaded_ord, loaded_shuf)
+
+        expected_norm = recompute_gmax_definition(base_df, definition="first3_max")
+        np.testing.assert_allclose(loaded_ord["Gmax_MPa"].values, expected_norm["Gmax_MPa"].values)
+        np.testing.assert_allclose(loaded_ord["G_Gmax"].values, expected_norm["G_Gmax"].values)
+        # Small-strain missing damping on S1@0.0001 backfilled from S1@0.0003 (1.4%) and flagged False
+        assert loaded_ord.loc[0, "Damping_Ratio_pct"] == pytest.approx(1.4)
+        assert loaded_ord.loc[0, "D_is_measured"] == False  # noqa: E712
+        assert int(loaded_ord["D_is_measured"].sum()) == 8
+
+        # 2. Empty CSV raises ValueError
+        empty_csv = tmp_path / "empty.csv"
+        base_df.iloc[0:0].to_csv(empty_csv, index=False)
+        with pytest.raises(ValueError, match="empty"):
+            load_clean_data(str(empty_csv))
+
+        # 3. Missing column raises ValueError
+        missing_col_csv = tmp_path / "missing_col.csv"
+        base_df.drop(columns=["Shear_Strain_pct"]).to_csv(missing_col_csv, index=False)
+        with pytest.raises(ValueError, match="missing required columns"):
+            load_clean_data(str(missing_col_csv))
+
+        # 4. Non-finite / non-physical inputs raise ValueError
+        bad_inf = base_df.copy()
+        bad_inf.loc[1, "Shear_Modulus_MPa"] = np.inf
+        p_inf = tmp_path / "bad_inf.csv"
+        bad_inf.to_csv(p_inf, index=False)
+        with pytest.raises(ValueError, match="non-finite"):
+            load_clean_data(str(p_inf))
+
+        bad_neg = base_df.copy()
+        bad_neg.loc[2, "Shear_Strain_pct"] = -0.01
+        p_neg = tmp_path / "bad_neg.csv"
+        bad_neg.to_csv(p_neg, index=False)
+        with pytest.raises(ValueError):
+            load_clean_data(str(p_neg))
+
+        bad_ocr = base_df.copy()
+        bad_ocr["OCR"] = 0.5
+        p_ocr = tmp_path / "bad_ocr.csv"
+        bad_ocr.to_csv(p_ocr, index=False)
+        with pytest.raises(ValueError, match="OCR"):
+            load_clean_data(str(p_ocr))
+
+        # 5. Inconsistent specimen metadata raises ValueError
+        bad_meta = base_df.copy()
+        bad_meta.loc[1, "PI_pct"] = 35.0  # conflicts with S1 PI_pct=20.0
+        p_meta = tmp_path / "bad_meta.csv"
+        bad_meta.to_csv(p_meta, index=False)
+        with pytest.raises(ValueError, match="Inconsistent specimen metadata"):
+            load_clean_data(str(p_meta))
+
+        bad_soil = base_df.copy()
+        bad_soil.loc[1, "Soil_Type"] = "CH"  # conflicts with S1 CL
+        p_soil = tmp_path / "bad_soil.csv"
+        bad_soil.to_csv(p_soil, index=False)
+        with pytest.raises(ValueError, match="Inconsistent Soil_Type"):
+            load_clean_data(str(p_soil))
+
+        # 6. Completely missing damping (cannot backfill) raises ValueError
+        no_damp = base_df.copy()
+        no_damp.loc[no_damp["Specimen_ID"] == "S2", "Damping_Ratio_pct"] = np.nan
+        p_nod = tmp_path / "no_damp.csv"
+        no_damp.to_csv(p_nod, index=False)
+        with pytest.raises(ValueError, match="backfilled"):
+            load_clean_data(str(p_nod))
+
+        # 7. String 'False' in D_is_measured parses as boolean False (not True)
+        str_flag = loaded_ord.copy()
+        str_flag["D_is_measured"] = ["False"] + ["True"] * (len(str_flag) - 1)
+        p_flag = tmp_path / "str_flag.csv"
+        str_flag.to_csv(p_flag, index=False)
+        loaded_flag = load_clean_data(str(p_flag))
+        assert loaded_flag.loc[0, "D_is_measured"] == False  # noqa: E712
+        assert int(loaded_flag["D_is_measured"].sum()) == len(str_flag) - 1
+
+
+
 
 
 

@@ -122,20 +122,30 @@ def run_cross_validation(
     (defaulting to ``groups`` when not provided), while logging the legacy
     pooled-OOF check strictly under ``preds["uq_diagnostic_pooled_oof"]``.
     """
+    valid_models = tuple(MODEL_LABEL_MAP.keys())
     if models_to_run is None:
-        models_to_run = [
-            "simplified_baseline",
-            "ishibashi_zhang",
-            "zhang_quaternary",
-            "zhang_tertiary",
-            "baseline",
-            "catboost",
-            "lightgbm",
-            "extratrees",
-            "gpr",
-            "pinn",
-            "ensemble"
-        ]
+        requested_models = list(valid_models)
+    else:
+        requested_models = list(dict.fromkeys(models_to_run))
+        if len(requested_models) == 0:
+            raise ValueError("models_to_run must contain at least one model name.")
+        unknown_models = [m for m in requested_models if m not in MODEL_LABEL_MAP]
+        if unknown_models:
+            raise ValueError(
+                f"Unsupported model(s) in models_to_run: {unknown_models}. "
+                f"Supported models: {list(valid_models)}"
+            )
+
+    need_ens = "ensemble" in requested_models
+    run_cb = ("catboost" in requested_models) or need_ens
+    run_lgb = ("lightgbm" in requested_models) or need_ens
+    run_et = ("extratrees" in requested_models) or need_ens
+    run_gpr = "gpr" in requested_models
+    run_pinn = "pinn" in requested_models
+    compute_cb_shap = bool(compute_shap and ("catboost" in requested_models))
+
+    if need_ens and not all(dep in requested_models for dep in ("catboost", "lightgbm", "extratrees")):
+        logger.info("Expanding 'ensemble' dependencies to include catboost, lightgbm, and extratrees.")
 
     if groups is None:
         groups = df["Specimen_ID"].values
@@ -169,68 +179,51 @@ def run_cross_validation(
     gg_simp = priors.get("G_Gmax_simplified", gg_dar)
     d_simp = priors.get("D_simplified", d_dar)
 
-    # Additional classical closed-form clay baselines
-    iz_model = IshibashiZhang1993Model()
-    gg_iz = iz_model.predict_modulus_reduction(strains, pi_vals, s0_vals)
-    d_iz = iz_model.predict_damping(strains, pi_vals, s0_vals)
-
-    zq_model = Zhang2005Model(age="quaternary")
-    gg_zq = zq_model.predict_modulus_reduction(strains, pi_vals, s0_vals)
-    d_zq = zq_model.predict_damping(strains, pi_vals, s0_vals)
-
-    zt_model = Zhang2005Model(age="tertiary")
-    gg_zt = zt_model.predict_modulus_reduction(strains, pi_vals, s0_vals)
-    d_zt = zt_model.predict_damping(strains, pi_vals, s0_vals)
-
     # Target residuals (relative to exact Darendeli 2001 prior)
     y_res_gg = y_gg - gg_dar
     y_res_d = y_d - d_dar
 
-    # Pre-allocate prediction arrays
-    preds: Dict[str, Dict[str, np.ndarray]] = {
-        "simplified_baseline": {
-            "gg": gg_simp,
-            "d": d_simp,
-            "g_anchored": gg_simp * gmax
-        },
-        "ishibashi_zhang": {
-            "gg": gg_iz,
-            "d": d_iz,
-            "g_anchored": gg_iz * gmax
-        },
-        "zhang_quaternary": {
-            "gg": gg_zq,
-            "d": d_zq,
-            "g_anchored": gg_zq * gmax
-        },
-        "zhang_tertiary": {
-            "gg": gg_zt,
-            "d": d_zt,
-            "g_anchored": gg_zt * gmax
-        },
-        "baseline": {
-            "gg": gg_dar,
-            "d": d_dar,
-            "g_anchored": gg_dar * gmax
-        },
-        "catboost": {"gg": np.zeros(len(df)), "d": np.zeros(len(df)), "g_anchored": np.zeros(len(df))},
-        "lightgbm": {"gg": np.zeros(len(df)), "d": np.zeros(len(df)), "g_anchored": np.zeros(len(df))},
-        "extratrees": {"gg": np.zeros(len(df)), "d": np.zeros(len(df)), "g_anchored": np.zeros(len(df))},
-        "gpr": {
+    # Pre-allocate prediction arrays only for requested / dependency-executed models
+    preds: Dict[str, Dict[str, np.ndarray]] = {}
+    if "simplified_baseline" in requested_models:
+        preds["simplified_baseline"] = {"gg": gg_simp, "d": d_simp, "g_anchored": gg_simp * gmax}
+    if "ishibashi_zhang" in requested_models:
+        iz_model = IshibashiZhang1993Model()
+        gg_iz = iz_model.predict_modulus_reduction(strains, pi_vals, s0_vals)
+        d_iz = iz_model.predict_damping(strains, pi_vals, s0_vals)
+        preds["ishibashi_zhang"] = {"gg": gg_iz, "d": d_iz, "g_anchored": gg_iz * gmax}
+    if "zhang_quaternary" in requested_models:
+        zq_model = Zhang2005Model(age="quaternary")
+        gg_zq = zq_model.predict_modulus_reduction(strains, pi_vals, s0_vals)
+        d_zq = zq_model.predict_damping(strains, pi_vals, s0_vals)
+        preds["zhang_quaternary"] = {"gg": gg_zq, "d": d_zq, "g_anchored": gg_zq * gmax}
+    if "zhang_tertiary" in requested_models:
+        zt_model = Zhang2005Model(age="tertiary")
+        gg_zt = zt_model.predict_modulus_reduction(strains, pi_vals, s0_vals)
+        d_zt = zt_model.predict_damping(strains, pi_vals, s0_vals)
+        preds["zhang_tertiary"] = {"gg": gg_zt, "d": d_zt, "g_anchored": gg_zt * gmax}
+    if "baseline" in requested_models:
+        preds["baseline"] = {"gg": gg_dar, "d": d_dar, "g_anchored": gg_dar * gmax}
+    if run_cb:
+        preds["catboost"] = {"gg": np.zeros(len(df)), "d": np.zeros(len(df)), "g_anchored": np.zeros(len(df))}
+    if run_lgb:
+        preds["lightgbm"] = {"gg": np.zeros(len(df)), "d": np.zeros(len(df)), "g_anchored": np.zeros(len(df))}
+    if run_et:
+        preds["extratrees"] = {"gg": np.zeros(len(df)), "d": np.zeros(len(df)), "g_anchored": np.zeros(len(df))}
+    if run_gpr:
+        preds["gpr"] = {
             "gg": np.zeros(len(df)),
             "d": np.zeros(len(df)),
             "g_anchored": np.zeros(len(df)),
             "gg_ci_lower": np.zeros(len(df)),
             "gg_ci_upper": np.zeros(len(df)),
             "d_ci_lower": np.zeros(len(df)),
-            "d_ci_upper": np.zeros(len(df))
-        },
-        "pinn": {
-            "gg": np.zeros(len(df)),
-            "d": np.zeros(len(df)),
-            "g_anchored": np.zeros(len(df))
-        },
-        "ensemble": {
+            "d_ci_upper": np.zeros(len(df)),
+        }
+    if run_pinn:
+        preds["pinn"] = {"gg": np.zeros(len(df)), "d": np.zeros(len(df)), "g_anchored": np.zeros(len(df))}
+    if need_ens:
+        preds["ensemble"] = {
             "gg": np.zeros(len(df)),
             "d": np.zeros(len(df)),
             "g_anchored": np.zeros(len(df)),
@@ -249,9 +242,8 @@ def run_cross_validation(
             "cqr_gg_ci_lower": np.zeros(len(df)),
             "cqr_gg_ci_upper": np.zeros(len(df)),
             "cqr_d_ci_lower": np.zeros(len(df)),
-            "cqr_d_ci_upper": np.zeros(len(df))
+            "cqr_d_ci_upper": np.zeros(len(df)),
         }
-    }
 
     gamma_idx = feature_eng.gamma_feature_idx
     n_features = len(feature_eng.feature_names)
@@ -279,7 +271,7 @@ def run_cross_validation(
         val_strains = strains[val_idx]
         val_specs = spec_ids[val_idx]
 
-        if "catboost" in models_to_run:
+        if run_cb:
             cb = CatBoostSurrogate(iterations=350, learning_rate=0.06, depth=6, gamma_feature_idx=gamma_idx)
             cb.fit(X_train, y_res_gg_train, y_res_d_train)
             pred_gg_cb, pred_d_cb = cb.predict(X_val, val_gg_dar, val_d_dar, strains=val_strains, specimen_ids=val_specs)
@@ -287,13 +279,13 @@ def run_cross_validation(
             preds["catboost"]["d"][val_idx] = pred_d_cb
             preds["catboost"]["g_anchored"][val_idx] = pred_gg_cb * val_gmax
 
-            if compute_shap:
+            if compute_cb_shap:
                 explainer_gg = shap.TreeExplainer(cb.model_gg)
                 oof_shap_gg[val_idx] = explainer_gg.shap_values(X_val)
                 explainer_d = shap.TreeExplainer(cb.model_d)
                 oof_shap_d[val_idx] = explainer_d.shap_values(X_val)
 
-        if "lightgbm" in models_to_run:
+        if run_lgb:
             lgbm = LightGBMSurrogate(n_estimators=250, learning_rate=0.06, max_depth=6, gamma_feature_idx=gamma_idx, n_features=n_features)
             lgbm.fit(X_train, y_res_gg_train, y_res_d_train)
             pred_gg_lgb, pred_d_lgb = lgbm.predict(X_val, val_gg_dar, val_d_dar, strains=val_strains, specimen_ids=val_specs)
@@ -301,7 +293,7 @@ def run_cross_validation(
             preds["lightgbm"]["d"][val_idx] = pred_d_lgb
             preds["lightgbm"]["g_anchored"][val_idx] = pred_gg_lgb * val_gmax
 
-        if "extratrees" in models_to_run:
+        if run_et:
             et = ExtraTreesSurrogate(n_estimators=200, max_depth=14, min_samples_split=4)
             et.fit(X_train, y_res_gg_train, y_res_d_train)
             pred_gg_et, pred_d_et = et.predict(X_val, val_gg_dar, val_d_dar, strains=val_strains, specimen_ids=val_specs)
@@ -309,7 +301,7 @@ def run_cross_validation(
             preds["extratrees"]["d"][val_idx] = pred_d_et
             preds["extratrees"]["g_anchored"][val_idx] = pred_gg_et * val_gmax
 
-        if "gpr" in models_to_run:
+        if run_gpr:
             gp = GPSurrogate(max_train_samples=750)
             gp.fit(X_train, y_res_gg_train, y_res_d_train)
             pred_gg_gp, pred_d_gp, ci_gp = gp.predict(X_val, val_gg_dar, val_d_dar, return_ci=True)
@@ -321,7 +313,7 @@ def run_cross_validation(
             preds["gpr"]["d_ci_lower"][val_idx] = ci_gp["d_ci_lower"]
             preds["gpr"]["d_ci_upper"][val_idx] = ci_gp["d_ci_upper"]
 
-        if "pinn" in models_to_run:
+        if run_pinn:
             pinn = MonoPINNSurrogate(
                 hidden_dim=64,
                 num_layers=3,
@@ -336,7 +328,7 @@ def run_cross_validation(
             preds["pinn"]["d"][val_idx] = pred_d_pinn
             preds["pinn"]["g_anchored"][val_idx] = pred_gg_pinn * val_gmax
 
-        if "ensemble" in models_to_run:
+        if need_ens:
             gg_ens = 0.40 * preds["catboost"]["gg"][val_idx] + 0.35 * preds["extratrees"]["gg"][val_idx] + 0.25 * preds["lightgbm"]["gg"][val_idx]
             d_ens = 0.40 * preds["catboost"]["d"][val_idx] + 0.35 * preds["extratrees"]["d"][val_idx] + 0.25 * preds["lightgbm"]["d"][val_idx]
 
@@ -365,7 +357,7 @@ def run_cross_validation(
                 oof_q_d_lo[val_idx] = qdl
                 oof_q_d_hi[val_idx] = qdh
 
-    if "catboost" in models_to_run and compute_shap:
+    if compute_cb_shap:
         preds["catboost"]["shap_gg"] = oof_shap_gg
         preds["catboost"]["shap_d"] = oof_shap_d
         preds["catboost"]["feature_names"] = feature_eng.feature_names
@@ -373,7 +365,7 @@ def run_cross_validation(
 
     # Disjoint Train / Calibration / Held-out Test UQ Calibration (FAR-5)
     conformal = ConformalPredictor(alpha=0.05)
-    if "ensemble" in models_to_run:
+    if need_ens:
         if compute_cqr:
             uq_split_role_records: List[Dict] = []
             uq_fold_cal_records: List[Dict] = []
@@ -626,9 +618,9 @@ def run_cross_validation(
             preds["ensemble"]["d_ci_lower"] = ci_fixed["d_ci_lower"]
             preds["ensemble"]["d_ci_upper"] = ci_fixed["d_ci_upper"]
 
-    # Compute metrics summary
+    # Compute metrics summary (for the explicitly requested models)
     metrics_records = []
-    for model_name in models_to_run:
+    for model_name in requested_models:
         pred_gg = preds[model_name]["gg"]
         pred_d = preds[model_name]["d"]
         pred_g_anchored = preds[model_name]["g_anchored"]
@@ -1950,7 +1942,8 @@ def main():
 
     target_data_path = args.custom_data if args.custom_data is not None else args.data_path
     logger.info(f"Loading dynamic RC dataset from: {target_data_path}")
-    df = load_clean_data(data_path=target_data_path)
+    allow_extract = False if args.custom_data is not None else None
+    df = load_clean_data(data_path=target_data_path, allow_raw_extraction=allow_extract)
 
     n_specimens = df["Specimen_ID"].nunique()
     logger.info(f"Dataset contains {len(df)} points from {n_specimens} distinct specimens.")

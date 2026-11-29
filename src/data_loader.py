@@ -15,6 +15,9 @@ import pandas as pd
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
+DEFAULT_DATA_PATH = "data/external/italian_clays_cleaned.csv"
+DEFAULT_RAW_ARCHIVE_PATH = "data/external/Italian_Clays_Archive.xlsx"
+
 STANDARDIZED_SCHEMA = [
     "Specimen_ID",
     "Soil_Type",
@@ -164,21 +167,9 @@ def extract_and_clean_italian_clays(
     )
     cleaned_df = df[valid_mask].copy()
 
-    # Sort each specimen curve monotonically by shear strain
-    cleaned_df = cleaned_df.sort_values(
-        by=["Specimen_ID", "Shear_Strain_pct"]
-    ).reset_index(drop=True)
-
-    # Determine specimen-level Gmax (small-strain plateau maximum at gamma <= 0.002%)
-    cleaned_df["Gmax_MPa"] = cleaned_df.groupby("Specimen_ID")["Shear_Modulus_MPa"].transform(
-        lambda s: s.iloc[:min(3, len(s))].max()
-    )
-
-    # Compute Normalized Modulus Reduction Ratio G/Gmax in (0, 1]
-    cleaned_df["G_Gmax"] = np.clip(
-        cleaned_df["Shear_Modulus_MPa"] / cleaned_df["Gmax_MPa"],
-        0.01,
-        1.0
+    # Determine specimen-level Gmax & G/Gmax via shared strain-ordered helper
+    cleaned_df = apply_gmax_normalization(
+        cleaned_df, definition="first3_max", recompute_gmax=True, recompute_gg=True
     )
 
     cleaned_df["D_is_measured"] = cleaned_df["D_is_measured"].astype(bool)
@@ -200,40 +191,255 @@ def extract_and_clean_italian_clays(
     return cleaned_df
 
 
-def load_clean_data(
-    data_path: str = "data/external/italian_clays_cleaned.csv",
-    raw_fallback_path: str = "data/external/Italian_Clays_Archive.xlsx"
+def _parse_bool_column(series: pd.Series, col_name: str = "D_is_measured") -> pd.Series:
+    """Safely parse boolean/string flags without treating 'False' as True."""
+    if pd.api.types.is_bool_dtype(series):
+        return series.astype(bool)
+    mapping = {
+        "true": True, "1": True, "yes": True, "t": True, "y": True,
+        "false": False, "0": False, "no": False, "f": False, "n": False,
+    }
+    parsed = []
+    for v in series:
+        if isinstance(v, (bool, np.bool_)):
+            parsed.append(bool(v))
+        elif pd.isna(v):
+            raise ValueError(f"Column '{col_name}' contains missing/NaN values.")
+        else:
+            key = str(v).strip().lower()
+            if key not in mapping:
+                raise ValueError(f"Column '{col_name}' contains invalid boolean value: {v!r}")
+            parsed.append(mapping[key])
+    return pd.Series(parsed, index=series.index, dtype=bool)
+
+
+def apply_gmax_normalization(
+    df: pd.DataFrame,
+    definition: str = "first3_max",
+    recompute_gmax: bool = True,
+    recompute_gg: bool = True,
 ) -> pd.DataFrame:
     """
-    Load the cleaned dataset from CSV if available, or extract from raw archive.
-    Auto-computes Gmax_MPa and G_Gmax if loading an older template.
+    Shared row-order-independent specimen-level Gmax_MPa and G_Gmax normalization helper.
+
+    Always sorts by (Specimen_ID, Shear_Strain_pct ascending, Shear_Modulus_MPa descending)
+    before computing Gmax_MPa so arbitrary CSV row permutations never alter normalized targets.
     """
-    if os.path.exists(data_path):
-        df = pd.read_csv(data_path)
-        missing_core = [c for c in LEGACY_CORE_SCHEMA if c not in df.columns]
-        if missing_core:
-            raise ValueError(f"Dataset at {data_path} is missing required columns: {missing_core}")
+    def_norm = definition.strip().lower()
+    if def_norm not in ("first3_max", "first_valid_reading"):
+        raise ValueError(
+            f"Unsupported Gmax definition '{definition}'. Use 'first3_max' or 'first_valid_reading'."
+        )
 
-        if "LL_pct" not in df.columns:
-            df["LL_pct"] = (df["PI_pct"] + 20.0).fillna(45.0)
-        if "Water_Content_pct" not in df.columns:
-            df["Water_Content_pct"] = (df["Void_Ratio"] * 36.0).clip(10.0, 90.0)
-        if "OCR" not in df.columns:
-            df["OCR"] = 1.0
+    out = df.sort_values(
+        by=["Specimen_ID", "Shear_Strain_pct", "Shear_Modulus_MPa"],
+        ascending=[True, True, False],
+        kind="mergesort",
+    ).reset_index(drop=True).copy()
 
-        if "Gmax_MPa" not in df.columns:
-            df["Gmax_MPa"] = df.groupby("Specimen_ID")["Shear_Modulus_MPa"].transform(
+    if recompute_gmax or "Gmax_MPa" not in out.columns:
+        if def_norm == "first3_max":
+            out["Gmax_MPa"] = out.groupby("Specimen_ID")["Shear_Modulus_MPa"].transform(
                 lambda s: s.iloc[:min(3, len(s))].max()
             )
-        if "G_Gmax" not in df.columns:
-            df["G_Gmax"] = np.clip(df["Shear_Modulus_MPa"] / df["Gmax_MPa"], 0.01, 1.0)
-        if "D_is_measured" not in df.columns:
-            df["D_is_measured"] = True
         else:
-            df["D_is_measured"] = df["D_is_measured"].astype(bool)
+            out["Gmax_MPa"] = out.groupby("Specimen_ID")["Shear_Modulus_MPa"].transform("first")
 
-        return df[STANDARDIZED_SCHEMA]
-    
+    if recompute_gg or "G_Gmax" not in out.columns:
+        out["G_Gmax"] = np.clip(out["Shear_Modulus_MPa"] / out["Gmax_MPa"], 0.01, 1.0)
+
+    return out
+
+
+def _validate_and_prepare_csv_dataframe(df: pd.DataFrame, source_label: str) -> pd.DataFrame:
+    """Validate CSV schema, finiteness, physical bounds, metadata consistency, and missing damping."""
+    if len(df) == 0:
+        raise ValueError(f"Dataset at {source_label} is empty (0 rows).")
+
+    missing_core = [c for c in LEGACY_CORE_SCHEMA if c not in df.columns]
+    if missing_core:
+        raise ValueError(f"Dataset at {source_label} is missing required columns: {missing_core}")
+
+    work = df.copy()
+
+    # Validate Specimen_ID
+    if work["Specimen_ID"].isna().any():
+        raise ValueError(f"Dataset at {source_label} contains missing/NaN Specimen_ID entries.")
+    work["Specimen_ID"] = work["Specimen_ID"].astype(str).str.strip()
+    if (work["Specimen_ID"] == "").any():
+        raise ValueError(f"Dataset at {source_label} contains empty Specimen_ID entries.")
+
+    # Coerce and validate numeric columns
+    strict_positive_cols = [
+        "Density_Mg_m3",
+        "Void_Ratio",
+        "Confining_Pressure_kPa",
+        "Shear_Strain_pct",
+        "Shear_Modulus_MPa",
+    ]
+    non_negative_cols = ["PI_pct"]
+    optional_positive_cols = ["LL_pct", "Water_Content_pct", "Gmax_MPa"]
+
+    def _to_numeric_strict(col: str, allow_nan: bool = False) -> pd.Series:
+        raw = work[col]
+        if allow_nan:
+            non_blank = raw.notna() & (raw.astype(str).str.strip() != "")
+        else:
+            non_blank = pd.Series(True, index=work.index)
+        num = pd.to_numeric(raw, errors="coerce")
+        bad_parse = non_blank & num.isna()
+        if bad_parse.any():
+            raise ValueError(
+                f"Column '{col}' in {source_label} contains missing or non-numeric values."
+            )
+        vals = num.to_numpy(dtype=float)
+        check_vals = vals[num.notna()] if allow_nan else vals
+        if not np.all(np.isfinite(check_vals)):
+            raise ValueError(
+                f"Column '{col}' in {source_label} contains non-finite values (NaN/Inf)."
+            )
+        return num
+
+    for col in strict_positive_cols:
+        num = _to_numeric_strict(col, allow_nan=False)
+        if (num <= 0).any():
+            raise ValueError(f"Column '{col}' in {source_label} must be strictly > 0.")
+        work[col] = num.astype(float)
+
+    for col in non_negative_cols:
+        num = _to_numeric_strict(col, allow_nan=False)
+        if (num < 0).any():
+            raise ValueError(f"Column '{col}' in {source_label} must be >= 0.")
+        work[col] = num.astype(float)
+
+    for col in optional_positive_cols:
+        if col in work.columns:
+            num = _to_numeric_strict(col, allow_nan=False)
+            if (num <= 0).any():
+                raise ValueError(f"Column '{col}' in {source_label} must be strictly > 0.")
+            work[col] = num.astype(float)
+
+    if "OCR" in work.columns:
+        num_ocr = _to_numeric_strict("OCR", allow_nan=False)
+        if (num_ocr < 1.0).any():
+            raise ValueError(f"Column 'OCR' in {source_label} must be >= 1.0.")
+        work["OCR"] = num_ocr.astype(float)
+
+    if "G_Gmax" in work.columns:
+        num_gg = _to_numeric_strict("G_Gmax", allow_nan=False)
+        if ((num_gg <= 0) | (num_gg > 1.0 + 1e-6)).any():
+            raise ValueError(f"Column 'G_Gmax' in {source_label} must be in (0, 1].")
+        work["G_Gmax"] = num_gg.astype(float)
+
+    # Validate Damping_Ratio_pct (allow missing values only if backfillable from larger strains)
+    d_num = _to_numeric_strict("Damping_Ratio_pct", allow_nan=True)
+    if (d_num.dropna() < 0).any():
+        raise ValueError(f"Column 'Damping_Ratio_pct' in {source_label} must be >= 0.")
+    work["Damping_Ratio_pct"] = d_num.astype(float)
+
+    # Optional index-property fills when columns are absent from custom CSVs
+    if "LL_pct" not in work.columns:
+        work["LL_pct"] = work["PI_pct"] + 20.0
+    if "Water_Content_pct" not in work.columns:
+        work["Water_Content_pct"] = (work["Void_Ratio"] * 36.0).clip(10.0, 90.0)
+    if "OCR" not in work.columns:
+        work["OCR"] = 1.0
+
+    # Clean Soil_Type consistently and verify specimen-level metadata invariants
+    if work["Soil_Type"].isna().any():
+        raise ValueError(f"Column 'Soil_Type' in {source_label} contains missing/NaN entries.")
+    work["Soil_Type"] = [clean_soil_type(st, pi) for st, pi in zip(work["Soil_Type"], work["PI_pct"])]
+
+    for sp, grp in work.groupby("Specimen_ID", sort=False):
+        if grp["Soil_Type"].nunique() > 1:
+            raise ValueError(
+                f"Inconsistent Soil_Type metadata for Specimen_ID '{sp}' in {source_label}: "
+                f"{sorted(grp['Soil_Type'].unique().tolist())}"
+            )
+        spec_numeric_meta = [
+            "Density_Mg_m3",
+            "Void_Ratio",
+            "PI_pct",
+            "LL_pct",
+            "Water_Content_pct",
+            "OCR",
+            "Confining_Pressure_kPa",
+        ]
+        if "Gmax_MPa" in work.columns:
+            spec_numeric_meta.append("Gmax_MPa")
+        for col in spec_numeric_meta:
+            vals = grp[col].to_numpy(dtype=float)
+            span = float(np.max(vals) - np.min(vals))
+            tol = 1e-6 * max(1.0, abs(float(np.median(vals))))
+            if span > tol:
+                raise ValueError(
+                    f"Inconsistent specimen metadata '{col}' for Specimen_ID '{sp}' in {source_label} "
+                    f"(range {np.min(vals):.6g}..{np.max(vals):.6g})."
+                )
+
+    # Track measured vs missing damping before strain-ordered backfill
+    orig_d_notna = work["Damping_Ratio_pct"].notna()
+    if "D_is_measured" in work.columns:
+        parsed_flag = _parse_bool_column(work["D_is_measured"], col_name="D_is_measured")
+        work["D_is_measured"] = parsed_flag & orig_d_notna
+    else:
+        work["D_is_measured"] = orig_d_notna
+
+    # Sort deterministically by strain before damping backfill and Gmax/G_Gmax normalization
+    work = apply_gmax_normalization(
+        work,
+        definition="first3_max",
+        recompute_gmax=("Gmax_MPa" not in work.columns),
+        recompute_gg=("G_Gmax" not in work.columns),
+    )
+
+    if work["Damping_Ratio_pct"].isna().any():
+        work["Damping_Ratio_pct"] = work.groupby("Specimen_ID")["Damping_Ratio_pct"].bfill()
+        if work["Damping_Ratio_pct"].isna().any():
+            bad_specs = sorted(work.loc[work["Damping_Ratio_pct"].isna(), "Specimen_ID"].unique().tolist())
+            raise ValueError(
+                f"Column 'Damping_Ratio_pct' in {source_label} contains missing values for specimen(s) "
+                f"{bad_specs} that cannot be backfilled from larger-strain measurements."
+            )
+
+    if "Gmax_MPa" in df.columns and "G_Gmax" in df.columns:
+        expected_gg = np.clip(work["Shear_Modulus_MPa"] / work["Gmax_MPa"], 0.01, 1.0)
+        if np.max(np.abs(work["G_Gmax"] - expected_gg)) > 0.02:
+            raise ValueError(
+                f"Provided G_Gmax values in {source_label} are inconsistent with Shear_Modulus_MPa / Gmax_MPa."
+            )
+
+    work["D_is_measured"] = work["D_is_measured"].astype(bool)
+    return work[STANDARDIZED_SCHEMA]
+
+
+def load_clean_data(
+    data_path: str = DEFAULT_DATA_PATH,
+    raw_fallback_path: str = DEFAULT_RAW_ARCHIVE_PATH,
+    allow_raw_extraction: Optional[bool] = None,
+) -> pd.DataFrame:
+    """
+    Load and validate the cleaned dataset from CSV, or extract from the raw archive
+    only when targeting the default cleaned dataset path or explicitly opted in
+    (``allow_raw_extraction=True``). Refuses silent fallback/creation on missing
+    custom paths (FAR-7), and enforces row-order-independent Gmax/G_Gmax computation
+    and physical/metadata input validation (FAR-10).
+    """
+    if os.path.exists(data_path):
+        raw_csv_df = pd.read_csv(data_path)
+        return _validate_and_prepare_csv_dataframe(raw_csv_df, source_label=data_path)
+
+    is_default_path = (
+        os.path.normpath(os.path.abspath(data_path))
+        == os.path.normpath(os.path.abspath(DEFAULT_DATA_PATH))
+    )
+    can_extract = bool(allow_raw_extraction) if allow_raw_extraction is not None else is_default_path
+    if not can_extract:
+        raise FileNotFoundError(
+            f"Dataset file not found at '{data_path}'. Refusing silent fallback extraction from "
+            f"'{raw_fallback_path}' for non-default/custom path."
+        )
+
     logger.info(f"{data_path} not found. Triggering extraction from {raw_fallback_path}...")
     return extract_and_clean_italian_clays(raw_path=raw_fallback_path, output_path=data_path)
 
@@ -249,22 +455,9 @@ def recompute_gmax_definition(
     - 'first_valid_reading': Shear_Modulus_MPa at the smallest valid strain reading
       per specimen (strain-ordered iloc[0]).
     """
-    def_norm = definition.strip().lower()
-    if def_norm not in ("first3_max", "first_valid_reading"):
-        raise ValueError(
-            f"Unsupported Gmax definition '{definition}'. Use 'first3_max' or 'first_valid_reading'."
-        )
-
-    out = df.sort_values(by=["Specimen_ID", "Shear_Strain_pct"]).reset_index(drop=True).copy()
-    if def_norm == "first3_max":
-        out["Gmax_MPa"] = out.groupby("Specimen_ID")["Shear_Modulus_MPa"].transform(
-            lambda s: s.iloc[:min(3, len(s))].max()
-        )
-    else:
-        out["Gmax_MPa"] = out.groupby("Specimen_ID")["Shear_Modulus_MPa"].transform("first")
-
-    out["G_Gmax"] = np.clip(out["Shear_Modulus_MPa"] / out["Gmax_MPa"], 0.01, 1.0)
-    return out
+    return apply_gmax_normalization(
+        df, definition=definition, recompute_gmax=True, recompute_gg=True
+    )
 
 
 def load_specimen_site_metadata(
