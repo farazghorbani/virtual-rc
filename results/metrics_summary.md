@@ -3,9 +3,10 @@
 - **Evaluated Dataset**: `data/external/italian_clays_cleaned.csv`
 - **Total Measurement Points**: 2863
 - **Specimens Count**: 164
-- **GroupKFold Splits**: 5 (Grouped strictly by `Specimen_ID`)
-- **Fixed Conformal 95% Quantiles**: $\Delta(G/G_{\max}) = 0.0911$, $\Delta D = 2.83\%$
-- **CQR (Scaled) 95% Calibration Factors**: $q_{G/G_{\max}} = 0.2196$, $q_D = 0.3175$
+- **GroupKFold Splits**: 5 (Point evaluation grouped by `Specimen_ID`; UQ Train/Cal/Test strictly isolated by geological `Site`)
+- **Median Disjoint Fixed Conformal 95% Quantiles**: $\Delta(G/G_{\max}) = 0.1081$, $\Delta D = 2.54\%$
+- **Median Disjoint CQR (Scaled) 95% Calibration Factors**: $q_{G/G_{\max}} = 0.3381$, $q_D = 0.4612$
+- **Lab-$G_{\max}$ Anchoring Note**: `G_Anchored` metrics condition on laboratory-measured $G_{\max}$ (no independent field $V_s$ / density measurements were evaluated); see `results/gmax_anchoring_sensitivity.md` for propagation of hypothetical $V_s$ / $G_{\max}$ anchoring error.
 
 ### Specimen-Grouped 5-Fold Cross-Validation Performance
 
@@ -23,6 +24,10 @@
 | MONO-PINN (PyTorch) | 0.9386 | 0.0358 | 0.9043 | 0.814 | 1.079 | 0.4852 | 0.9769 | 3.763 | 0.9043 |
 | Physics-Constrained Ensemble | 0.9736 | 0.0214 | 0.9511 | 0.8805 | 0.8543 | 0.6143 | 0.9934 | 2.0257 | 0.9511 |
 
+### Uncertainty Quantification (Strict Disjoint Train/Cal/Test Splits)
+
+See `results/uq_comparison.md` and `results/uq_split_roles.csv`. Legacy pooled-OOF calibration results are quarantined separately in `results/uq_pooled_oof_diagnostic.csv` as **Diagnostic Only (Non-Disjoint)**.
+
 ### Leave-One-Site-Out (LOSO) Geological Site Generalization
 
 See `results/loso_vs_groupkfold_comparison.md` for full side-by-side results.
@@ -38,4 +43,14 @@ See `results/loso_vs_groupkfold_comparison.md` for full side-by-side results.
 | LightGBM (Monotonic) | LOSO (55 Sites) | 0.9686 | 0.024 | 0.9403 | 0.8344 | 1.0233 | 0.5514 | 0.9914 | 2.3418 | 0.9403 |
 | ExtraTrees (Isotonic) | LOSO (55 Sites) | 0.9697 | 0.0234 | 0.9462 | 0.8517 | 0.9458 | 0.5806 | 0.9922 | 2.2241 | 0.9462 |
 | Physics-Constrained Ensemble | LOSO (55 Sites) | 0.9714 | 0.0227 | 0.948 | 0.854 | 0.9454 | 0.5713 | 0.9922 | 2.1909 | 0.948 |
+
+### Lab-$G_{\max}$ Anchoring Conditioning Sensitivity Summary
+
+| Anchoring Condition | $\sigma(G_{\max})$ [%] | Equiv. $\sigma(V_s)$ [%] | $G_{\mathrm{anc}}$ $R^2$ | $G_{\mathrm{anc}}$ MAE [MPa] |
+| --- | :---: | :---: | :---: | :---: |
+| Exact Lab Gmax (Conditioned Baseline) | 0.0% | 0.0% | 0.9934 | 2.03 |
+| Lab Gmax + 5% Uncertainty (~2.5% Vs) | 5.0% | 2.5% | 0.9853 | 4.36 |
+| Lab Gmax + 10% Uncertainty (~5.0% Vs) | 10.0% | 5.0% | 0.9588 | 7.39 |
+| Lab Gmax + 20% Uncertainty (~10.0% Vs) | 20.0% | 10.0% | 0.8612 | 13.58 |
+| Lab Gmax + 30% Uncertainty (~15.0% Vs) | 30.0% | 15.0% | 0.6819 | 20.49 |
 

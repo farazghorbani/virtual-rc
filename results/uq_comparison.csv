@@ -1,25 +1,25 @@
-Target,Regime,N_Points,Method,Empirical_Coverage_pct,MPIW,Winkler_Score,Bounds_Violation_Rate_pct
-G/Gmax,Overall (All Strains),2863,Fixed Conformal,95.04,0.1351,0.2251,0.0
-Damping D [%],Overall (All Strains),2673,Fixed Conformal,95.06,5.427,8.1439,0.0
-G/Gmax,Small Strain (gamma < 1e-3%),794,Fixed Conformal,100.0,0.0922,0.0922,0.0
-Damping D [%],Small Strain (gamma < 1e-3%),608,Fixed Conformal,99.34,5.1177,5.2208,0.0
-G/Gmax,Medium Strain (1e-3% <= gamma < 1e-2%),949,Fixed Conformal,98.84,0.1179,0.1296,0.0
-Damping D [%],Medium Strain (1e-3% <= gamma < 1e-2%),948,Fixed Conformal,99.05,5.357,5.4757,0.0
-G/Gmax,Large Strain (gamma >= 1e-2%),1120,Fixed Conformal,88.3,0.18,0.4001,0.0
-Damping D [%],Large Strain (gamma >= 1e-2%),1117,Fixed Conformal,89.35,5.6548,11.9995,0.0
-G/Gmax,Overall (All Strains),2863,CQR (Additive),95.04,0.1074,0.1921,0.0
-Damping D [%],Overall (All Strains),2673,CQR (Additive),95.06,5.0446,7.0835,0.0
-G/Gmax,Small Strain (gamma < 1e-3%),794,CQR (Additive),99.24,0.0237,0.0295,0.0
-Damping D [%],Small Strain (gamma < 1e-3%),608,CQR (Additive),97.04,3.8947,5.0225,0.0
-G/Gmax,Medium Strain (1e-3% <= gamma < 1e-2%),949,CQR (Additive),96.84,0.0664,0.1007,0.0
-Damping D [%],Medium Strain (1e-3% <= gamma < 1e-2%),948,CQR (Additive),96.73,4.0311,4.9421,0.0
-G/Gmax,Large Strain (gamma >= 1e-2%),1120,CQR (Additive),90.54,0.2014,0.3849,0.0
-Damping D [%],Large Strain (gamma >= 1e-2%),1117,CQR (Additive),92.57,6.5307,10.0229,0.0
-G/Gmax,Overall (All Strains),2863,CQR (Scaled),94.9,0.1213,0.1837,0.0
-Damping D [%],Overall (All Strains),2673,CQR (Scaled),95.06,5.1728,6.8994,0.0
-G/Gmax,Small Strain (gamma < 1e-3%),794,CQR (Scaled),94.71,0.0115,0.0242,0.0
-Damping D [%],Small Strain (gamma < 1e-3%),608,CQR (Scaled),95.07,3.2808,5.1212,0.0
-G/Gmax,Medium Strain (1e-3% <= gamma < 1e-2%),949,CQR (Scaled),95.47,0.0632,0.1011,0.0
-Damping D [%],Medium Strain (1e-3% <= gamma < 1e-2%),948,CQR (Scaled),95.78,3.5247,4.7685,0.0
-G/Gmax,Large Strain (gamma >= 1e-2%),1120,CQR (Scaled),94.55,0.2485,0.3666,0.0
-Damping D [%],Large Strain (gamma >= 1e-2%),1117,CQR (Scaled),94.45,7.6013,9.6759,0.0
+Target,Regime,N_Points,Method,UQ_Protocol,Empirical_Coverage_pct,MPIW,Winkler_Score,Bounds_Violation_Rate_pct
+G/Gmax,Overall (All Strains),2863,Fixed Conformal,Disjoint Train/Cal/Test (Held-Out Fold Eval),93.15,0.1555,0.2947,0.0
+Damping D [%],Overall (All Strains),2673,Fixed Conformal,Disjoint Train/Cal/Test (Held-Out Fold Eval),93.34,5.5187,9.0636,0.0
+G/Gmax,Small Strain (gamma < 1e-3%),794,Fixed Conformal,Disjoint Train/Cal/Test (Held-Out Fold Eval),100.0,0.1089,0.1089,0.0
+Damping D [%],Small Strain (gamma < 1e-3%),608,Fixed Conformal,Disjoint Train/Cal/Test (Held-Out Fold Eval),98.03,5.2096,5.5294,0.0
+G/Gmax,Medium Strain (1e-3% <= gamma < 1e-2%),949,Fixed Conformal,Disjoint Train/Cal/Test (Held-Out Fold Eval),97.79,0.1342,0.1568,0.0
+Damping D [%],Medium Strain (1e-3% <= gamma < 1e-2%),948,Fixed Conformal,Disjoint Train/Cal/Test (Held-Out Fold Eval),97.68,5.3959,5.7942,0.0
+G/Gmax,Large Strain (gamma >= 1e-2%),1120,Fixed Conformal,Disjoint Train/Cal/Test (Held-Out Fold Eval),84.38,0.2066,0.5432,0.0
+Damping D [%],Large Strain (gamma >= 1e-2%),1117,Fixed Conformal,Disjoint Train/Cal/Test (Held-Out Fold Eval),87.11,5.7913,13.7621,0.0
+G/Gmax,Overall (All Strains),2863,CQR (Additive),Disjoint Train/Cal/Test (Held-Out Fold Eval),93.33,0.1347,0.2652,0.0
+Damping D [%],Overall (All Strains),2673,CQR (Additive),Disjoint Train/Cal/Test (Held-Out Fold Eval),93.42,5.2252,8.005,0.0
+G/Gmax,Small Strain (gamma < 1e-3%),794,CQR (Additive),Disjoint Train/Cal/Test (Held-Out Fold Eval),99.5,0.0535,0.0536,0.0
+Damping D [%],Small Strain (gamma < 1e-3%),608,CQR (Additive),Disjoint Train/Cal/Test (Held-Out Fold Eval),96.05,4.2543,5.3737,0.0
+G/Gmax,Medium Strain (1e-3% <= gamma < 1e-2%),949,CQR (Additive),Disjoint Train/Cal/Test (Held-Out Fold Eval),94.94,0.1011,0.1328,0.0
+Damping D [%],Medium Strain (1e-3% <= gamma < 1e-2%),948,CQR (Additive),Disjoint Train/Cal/Test (Held-Out Fold Eval),96.52,4.5988,5.4714,0.0
+G/Gmax,Large Strain (gamma >= 1e-2%),1120,CQR (Additive),Disjoint Train/Cal/Test (Held-Out Fold Eval),87.59,0.2207,0.5274,0.0
+Damping D [%],Large Strain (gamma >= 1e-2%),1117,CQR (Additive),Disjoint Train/Cal/Test (Held-Out Fold Eval),89.35,6.2854,11.5875,0.0
+G/Gmax,Overall (All Strains),2863,CQR (Scaled),Disjoint Train/Cal/Test (Held-Out Fold Eval),92.46,0.1272,0.2389,0.0
+Damping D [%],Overall (All Strains),2673,CQR (Scaled),Disjoint Train/Cal/Test (Held-Out Fold Eval),91.02,5.0058,8.0645,0.0
+G/Gmax,Small Strain (gamma < 1e-3%),794,CQR (Scaled),Disjoint Train/Cal/Test (Held-Out Fold Eval),94.84,0.0192,0.0254,0.0
+Damping D [%],Small Strain (gamma < 1e-3%),608,CQR (Scaled),Disjoint Train/Cal/Test (Held-Out Fold Eval),89.31,3.3245,5.7467,0.0
+G/Gmax,Medium Strain (1e-3% <= gamma < 1e-2%),949,CQR (Scaled),Disjoint Train/Cal/Test (Held-Out Fold Eval),94.2,0.0805,0.1153,0.0
+Damping D [%],Medium Strain (1e-3% <= gamma < 1e-2%),948,CQR (Scaled),Disjoint Train/Cal/Test (Held-Out Fold Eval),93.78,3.8586,5.5927,0.0
+G/Gmax,Large Strain (gamma >= 1e-2%),1120,CQR (Scaled),Disjoint Train/Cal/Test (Held-Out Fold Eval),89.29,0.2433,0.4949,0.0
+Damping D [%],Large Strain (gamma >= 1e-2%),1117,CQR (Scaled),Disjoint Train/Cal/Test (Held-Out Fold Eval),89.62,6.8946,11.4239,0.0

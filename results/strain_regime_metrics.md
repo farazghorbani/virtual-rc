@@ -2,7 +2,7 @@
 
 Evaluated across Small ($\gamma < 10^{-3}\%$), Medium ($10^{-3}\% \le \gamma < 10^{-2}\%$), and Large ($\gamma \ge 10^{-2}\%$) cyclic shear strain regimes under 5-Fold `GroupKFold` (`Specimen_ID`-grouped). Material damping ($D$) metrics strictly use measured experimental points (`D_is_measured == True`).
 
-> **Note on Small-Strain $G/G_{\max}$ $R^2$:** In the elastic plateau ($\gamma < 10^{-3}\%$), true $G/G_{\max}$ values cluster tightly near $1.0$ ($\mathrm{std} = 0.0043$), causing variance-normalized $R^2$ to appear low/negative despite near-zero MAE ($\sim 0.002$) and $100\%$ $a_{20}$-index accuracy; anchored modulus $G_{\mathrm{anchored}}$ preserves true modulus variance across specimens.
+> **Note on Small-Strain $G/G_{\max}$ $R^2$:** In the elastic plateau ($\gamma < 10^{-3}\%$), true $G/G_{\max}$ values cluster tightly near $1.0$ ($\mathrm{std} = 0.0043$), causing variance-normalized $R^2$ to appear low/negative despite near-zero MAE ($\sim 0.002$) and $100\%$ $a_{20}$-index accuracy; lab-$G_{\max}$-conditioned anchored modulus $G_{\mathrm{anchored}} = (G/G_{\max})_{\mathrm{pred}} \times G_{\max,\mathrm{lab}}$ preserves modulus variance across specimens under known $G_{\max,\mathrm{lab}}$.
 
 ## Small (< 1e-3%) ($N_{G/G_{\max}} = 794$, $N_{D,\mathrm{meas}} = 608$)
 

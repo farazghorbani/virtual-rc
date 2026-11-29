@@ -43,16 +43,16 @@ $$
 
 4. **Monotonic Physics-Informed Neural Network (MONO-PINN)**:
    A deep parametric PyTorch architecture that predicts constitutive soil parameters ($`\gamma_r, a, D_{\min}, b`$) via `Softplus` activations and routes them through analytical constitutive layers to guarantee $C^\infty$-smooth, strictly monotonic dynamic curves by construction.
-5. **Physics-Constrained Monotonic Ensemble + Site-Disjoint Conformal 95% Uncertainty**:
-   Blends **CatBoost (`0.40`)**, **ExtraTrees (`0.35`)**, and **LightGBM (`0.25`)** under strict monotonic curve projections, paired with heteroscedastic **Scaled Conformalized Quantile Regression (CQR)** bands calibrated on strictly site-disjoint splits.
-6. **Field $`V_s`$ / Bender-Element Anchoring**:
-   Reconstructs dynamic shear modulus curves:
+5. **Physics-Constrained Monotonic Ensemble + Disjoint Conformal Uncertainty**:
+   Blends **CatBoost (`0.40`)**, **ExtraTrees (`0.35`)**, and **LightGBM (`0.25`)** under strict strain-monotonic curve projections, paired with heteroscedastic **Scaled Conformalized Quantile Regression (CQR)** bands calibrated under strictly disjoint Train/Calibration/Test geological-site splits (`results/uq_comparison.md`, `results/audit_v2/uq_site_disjoint_metrics.md`).
+6. **Lab-$`G_{\max}`$-Conditioned Modulus Anchoring (Prospective Field $`V_s`$ Workflow)**:
+   Reconstructs absolute dynamic shear modulus curves:
 
    $$
-   G_{\text{anchored}}(\gamma) = \widehat{(G/G_{\max})}(\gamma) \times G_{\max}
+   G_{\text{anchored}}(\gamma) = \widehat{(G/G_{\max})}(\gamma) \times G_{\max,\text{lab}}
    $$
 
-   achieving $`R^2 = 0.9934`$ across unseen specimens!
+   achieving $`R^2 = 0.9934`$ ($\text{MAE} = 2.03\text{ MPa}$) when conditioned on each specimen's laboratory-measured $`G_{\max}`$ (independent field borehole $`V_s`$ / in-situ density measurements are not included in this archive; see `results/gmax_anchoring_sensitivity.md` for error propagation under anchoring uncertainty).
 
 ---
 
@@ -230,8 +230,10 @@ Evaluated on **164 unique specimens** (**55 geological sites**, **2,863 total po
 ### Key Verified Findings (`results/` and `results/audit_v2/`):
 - **Normalized Modulus Reduction ($`G/G_{\max}`$)**: 5-fold GroupKFold error drops from $`\text{MAE} = 0.0419`$ (`Exact Darendeli`) to **$`\text{MAE} = 0.0214`$** ($`R^2 = \mathbf{0.9736}`$). Under 55-Site Leave-One-Site-Out (**LOSO**), `CatBoost (res_phys)` achieves **$`\text{MAE} = 0.0224`$** ($`R^2 = 0.9722`$, beating Exact Darendeli on **48/55 = 87.3%** of sites) and `Physics-Constrained Ensemble` achieves **$`\text{MAE} = 0.0226\text{–}0.0227`$** ($`R^2 = 0.9714\text{–}0.9715`$, winning **48/55 = 87.3%** of sites). Superiority holds identically under `first_valid_reading` $`G_{\max}`$ normalization (55-site LOSO MAE: `0.0221` CatBoost / `0.0225` Ensemble vs. `0.0421` Exact Darendeli).
 - **Material Damping ($D$, strictly measured points $`N = 2,673`$)**: 5-fold GroupKFold error drops from $`\text{MAE} = 1.3990\%`$ to **$`0.8543\%`$** ($`R^2 = \mathbf{0.8805}`$; **`0.8564%`** when trained strictly on the `2,673` measured points without backfilled rows). Under 55-Site LOSO, error drops to **$`0.9400\%`$** (`CatBoost`, $`R^2 = 0.8569`$, **50/55 = 90.9%** site win-rate) and **$`0.9454\%`$** (`Ensemble`, $`0.9438\%`$ when trained strictly on measured points), eliminating Exact Darendeli's $`-1.4250\%`$ low-strain ($`f = 1\text{ Hz}`$) baseline bias and $`+1.5346\%`$ hysteretic growth bias across $`f \in [0.1, 100]\text{ Hz}`$.
-- **Anchored Modulus ($`G_{\text{anchored}}`$)**: Reconstructed modulus MAE drops from $`4.03\text{ MPa}`$ to **$`2.03\text{ MPa}`$** ($`R^2 = \mathbf{0.9934}`$).
-- **Site-Disjoint Uncertainty Quantification (Nominal 95%, `results/audit_v2/uq_site_disjoint_metrics.md`)**: Under strictly site-disjoint 55-Site LOSO Train/Calibration/Test splits, homoscedastic `Fixed Conformal` drops to **86.88%** ($`G/G_{\max}`$) and **86.75%** ($D$) at large strain ($`\gamma \ge 10^{-2}\%`$), and `CQR (Additive)` drops to **92.77%** / **93.11%**, whereas **`CQR (Scaled)`** restores balanced conditional coverage (**96.37%** overall / **95.36%** high-strain for $`G/G_{\max}`$ with 7.9x sharper low-strain MPIW `0.0132`; **95.51%** overall / **97.49%** high-strain for $D$, `0.00%` bounds violations).
+- **Lab-$`G_{\max}`$-Conditioned Anchored Modulus ($`G_{\text{anchored}}`$, `results/gmax_anchoring_sensitivity.md`)**: When conditioned on exact laboratory $`G_{\max}`$, reconstructed modulus MAE drops from $`4.03\text{ MPa}`$ to **$`2.03\text{ MPa}`$** ($`R^2 = \mathbf{0.9934}`$); introducing realistic field $`G_{\max}`$ estimation uncertainty of $\sigma(G_{\max}) = 10\%$ ($\sim 5\%$ $`V_s`$ error) increases Ensemble MAE to `7.39 MPa` ($`R^2 = 0.9588`$), confirming that real-world absolute modulus error becomes dominated by $`G_{\max}/V_s`$ characterization accuracy rather than normalized curve error.
+- **Disjoint 5-Fold UQ vs. 55-Site LOSO UQ (`results/uq_comparison.md`, `results/audit_v2/uq_site_disjoint_metrics.md`)**: Under strictly site-isolated Train/Calibration/Test 5-Fold GroupKFold (`results/uq_split_roles.csv`), `CQR (Scaled)` achieves held-out coverage of **92.46%** ($`G/G_{\max}`$) and **91.02%** ($D$) at 0.00% bounds violations (legacy pooled-OOF calibration is isolated in `results/uq_pooled_oof_diagnostic.csv` as diagnostic-only). Under strictly site-disjoint 55-Site LOSO splits, homoscedastic `Fixed Conformal` drops to **86.88%** ($`G/G_{\max}`$) and **86.75%** ($D$) at large strain ($`\gamma \ge 10^{-2}\%`$), whereas `CQR (Scaled)` achieves **96.37%** overall ($`G/G_{\max}`$, 7.9x sharper low-strain MPIW `0.0132`) and **95.51%** overall ($D$).
+- **Downstream 1D Site Response Validation (`results/site_response_error_summary.md`)**: Across 54 out-of-fold cases (6 profiles $\times$ 3 motions $\times$ 3 rock PGAs, parameterized with lab $`G_{\max}`$-derived $`V_s`$), `Virtual-RC` reduces overall PGA MAE by **24.30%** and $`S_a(T)`$ MAE by **34.43%** (`39/54` cases achieve full solver convergence across all models/corners, yielding **31.81%** PGA and **45.74%** $`S_a(T)`$ MAE reduction; `29/54` converged & strictly within lab $`\gamma_{\max}`$ yield **24.61%** PGA and **41.32%** $`S_a(T)`$ reduction). The 4-corner propagation of disjoint CQR bounds serves as a **deterministic sensitivity envelope** (not a calibrated 95% joint output CI), showing **91.18%** interior-curve $`S_a(T)`$ inclusion with resonance-shift overshoot up to `1.1407g` inside the box.
+- **Low-Stress Damping Applicability Scope (`results/ood_extrapolation_comparison.md`)**: Dense confining-stress sweeps ($\sigma'_0 \in [40, \dots, 800]\text{ kPa}$) reveal localized damping ordering inversions peaking at **$+1.36\%$** (`50->75 kPa` at $\gamma = 0.2\%$, driven by sparse OC specimens $\sigma'_0 \le 60\text{ kPa}$) and a smaller **$+0.47\%$** secondary tree-bin step (`200->300 kPa`), so `Virtual-RC` does not enforce global $\partial D / \partial \sigma'_0 \le 0$ and warns explicitly via `assess_damping_stress_applicability` when $\sigma'_0 < 100\text{ kPa}$.
 - **Practical Low-Input Progression (`results/audit_v2/low_input_progression_loso55.md`)**: With only $`(\gamma, \mathrm{PI}, \sigma'_0)`$ and assumed $`\mathrm{OCR}=1.0`$, Virtual-RC cuts 55-site LOSO $`G/G_{\max}`$ MAE to `0.0296` (Ensemble) and $D$ MAE to `1.0594%`; adding `OCR` provides the largest marginal $`G/G_{\max}`$ gain (`-0.0032` $`\to 0.0264`$), adding `e0` provides the largest marginal $D$ gain (`-0.0678%` $`\to 1.0010\%`$), and adding bulk density $\rho$ reaches full-model $`G/G_{\max}`$ accuracy (`0.0223` CatBoost / `0.0227` Ensemble) before $\mathrm{LL}$ and $`w_n`$ refine $D$ to `0.9400%` / `0.9454%`.
 
 ---
@@ -255,8 +257,8 @@ virtual-rc/
 │   ├── ood_extrapolation_comparison.csv
 │   ├── parity_plot_G_Gmax.png         # 5-panel parity for G/Gmax
 │   ├── parity_plot_D.png              # 5-panel parity for Damping
-│   ├── parity_plot_G_anchored.png     # 5-panel parity for Anchored G
-│   └── sample_curves_comparison.png   # Degradation curves + MONO-PINN & Conformal 95% CI
+│   ├── parity_plot_G_anchored.png     # 5-panel parity for Lab-Gmax Anchored G
+│   └── sample_curves_comparison.png   # Degradation curves + MONO-PINN & Disjoint CQR CI
 ├── src/
 │   ├── __init__.py
 │   ├── data_loader.py                 # Archive parsing, Gmax (first3_max & first_valid_reading) & G/Gmax extraction
@@ -269,7 +271,7 @@ virtual-rc/
 │   └── audit_v2.py                    # Reproducible 5-step Audit v2 suite
 ├── tests/
 │   ├── __init__.py
-│   ├── test_virtual_rc.py             # 55 core unit tests
+│   ├── test_virtual_rc.py             # 60 core unit, artifact & Phase 1 regression tests
 │   └── test_audit_v2.py               # 10 Audit v2 unit & artifact integrity tests
 ├── .gitignore
 ├── pytest.ini

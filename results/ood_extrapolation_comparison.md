@@ -43,6 +43,15 @@ Visualized in `results/parametric_physics_sweep.png` (300 DPI).
 | Confining Stress Sweep | Virtual-RC (Ensemble) | Pass | True / True / True | False / False | [0.5539, 0.5657, 0.6197, 0.673] | [8.13, 8.22, 7.23, 6.27] |
 | Confining Stress Sweep | Black-Box CatBoost | Pass | True / True / True | True / True | [0.5588, 0.5825, 0.6011, 0.6122] | [8.44, 7.8, 7.53, 7.38] |
 
-### Physical Audit Notes
+### Physical Audit Notes & Stress-Applicability Domain
 - **Plasticity Sweep ($PI \in [5, 15, 30, 50]\%$):** `Virtual-RC` preserves exact Vucetic & Dobry (1991) ordering across all strains ($G/G_{\max}$ shifts right/up and large-strain $D$ shifts down as $PI$ increases).
-- **Confining Stress Sweep ($\sigma'_0 \in [50, 150, 400, 800]\text{ kPa}$):** `Virtual-RC` preserves strict $G/G_{\max}$ stress-hardening across all 4 pressures up to $800\text{ kPa}$ (beyond the archive maximum of $600\text{ kPa}$) via the Exact Darendeli prior, whereas `Black-Box CatBoost` exhibits tree-leaf plateauing above $\sim 400\text{ kPa}$. For damping $D$, `Virtual-RC` strictly follows Vucetic-Dobry ordering across $[150, 400, 800]\text{ kPa}$ at all strains and across all 4 pressures for $\gamma \le 0.02\%$, with a minor $0.09\%$ cross-over between $50$ and $150\text{ kPa}$ at $\gamma = 0.05\%$ caused by sparse low-stress archive specimens ($\sigma'_0 \le 60\text{ kPa}$, $n=9$, predominantly overconsolidated).
+- **Confining Stress Sweep ($\sigma'_0 \in [50, 150, 400, 800]\text{ kPa}$ & Dense Audit $\sigma'_0 \in [40, \dots, 800]\text{ kPa}$):** `Virtual-RC` preserves strict $G/G_{\max}$ stress-hardening across all tested pressures up to $800\text{ kPa}$ (beyond the archive maximum of $600\text{ kPa}$) via the Exact Darendeli prior, whereas `Black-Box CatBoost` exhibits tree-leaf plateauing above $\sim 400\text{ kPa}$.
+- **Dense Damping Ordering Audit & Stress-Applicability Scope:** Evaluating the dense confining-stress grid exposes damping inversions beginning at $\gamma \ge 0.005\%$, with the **primary peak** at **$+1.36\%$** between $\sigma'_0 = 50\text{ kPa}$ and $75\text{ kPa}$ at $\gamma = 0.2\%$, plus a smaller secondary tree-bin inversion peaking at **$+0.47\%$** (200->300 kPa @ gamma=0.5%) above $100\text{ kPa}$. Under 5-fold site-disjoint CV, baseline inversions occur in **5/5** folds (worst fold $+1.68\%$, driven predominantly by sparse OC specimens with $\sigma'_0 \le 60\text{ kPa}$). Adding tree monotonicity (`log_confining = -1`) reduces CV $D$ accuracy from MAE $= 0.9680\%$ ($R^2 = 0.8454$) to MAE $= 0.9811\%$ ($R^2 = 0.8402$) and still leaves inversions in **4/5** folds (worst fold $+1.56\%$) because confining stress enters indirectly through Darendeli/normalized-strain prior features. Therefore, `Virtual-RC` retains unconstrained stress residuals for point accuracy, documents that strict global $\partial D / \partial \sigma'_0 \le 0$ monotonicity is not guaranteed, and flags $\sigma'_0 < 100\text{ kPa}$ via `assess_damping_stress_applicability`.
+
+### Low-Stress Constraint Tradeoff & Site-Disjoint Fold Summary
+
+| Model Config | CV Folds | $D$ $R^2$ | $D$ MAE [%] | Folds w/ Inversions | Mean Max Inv. [%] | Worst Fold Inv. [%] |
+| --- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `baseline` | 5 | 0.8454 | 0.9680 | 5 | +1.105% | +1.678% |
+| `stress_monotone` | 5 | 0.8402 | 0.9811 | 4 | +0.864% | +1.558% |
+

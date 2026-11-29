@@ -7,7 +7,7 @@ following Kramer (1996, Chapter 7) and Strata (Kottke & Rathje, 2008) with:
 - Iterative effective shear strain gamma_eff = 0.65 * gamma_max
 - Exact Nigam & Jennings (1969) 5%-damped elastic response spectrum S_a(T)
 - Out-of-fold 5-Fold GroupKFold comparison of Measured Lab RC (Ground Truth),
-  Exact Darendeli (2001), and Virtual-RC (+ 4-Corner CQR 95% uncertainty envelope).
+  Exact Darendeli (2001), and Virtual-RC (+ 4-Corner Deterministic Sensitivity Envelope).
 """
 
 import os
@@ -28,7 +28,7 @@ import matplotlib.pyplot as plt
 from scipy import signal
 from sklearn.model_selection import GroupKFold
 
-from src.data_loader import load_clean_data
+from src.data_loader import load_clean_data, load_specimen_site_metadata
 from src.evaluate import run_cross_validation
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -725,6 +725,10 @@ def propagate_cqr_envelope(
     _, sa_point = compute_response_spectrum(res_point["acc_surface_g"], dt=dt, periods_s=periods)
 
     # Skip redundant corner solves if bounds identically equal point prediction
+    envelope_label = (
+        "4-Corner Deterministic Sensitivity Envelope "
+        "(CQR Input Bounds; not a calibrated 95% joint output CI)"
+    )
     if (
         np.allclose(gg_ci_lower, gg_point)
         and np.allclose(gg_ci_upper, gg_point)
@@ -742,6 +746,18 @@ def propagate_cqr_envelope(
             "sa_cqr_upper_g": sa_point.copy(),
             "all_converged": bool(res_point["converged"]),
             "any_exceeds_measured_strain": bool(res_point["exceeds_measured_strain"]),
+            "point_converged": bool(res_point["converged"]),
+            "point_n_iter": int(res_point["n_iter"]),
+            "point_max_rel_err": float(res_point["max_rel_err"]),
+            "n_corners_evaluated": 0,
+            "n_corners_converged": 0,
+            "max_corner_n_iter": int(res_point["n_iter"]),
+            "max_corner_rel_err": float(res_point["max_rel_err"]),
+            "n_corners_exceeds_measured_strain": 0,
+            "corner_sa_list": [],
+            "corner_pga_list": [],
+            "corner_results": [],
+            "envelope_type": envelope_label,
         }
 
     corners = [
@@ -752,6 +768,11 @@ def propagate_cqr_envelope(
     ]
     corner_sas = []
     corner_pgas = []
+    corner_results = []
+    corner_convs = []
+    corner_n_iters = []
+    corner_rel_errs = []
+    corner_exceeds = []
     all_conv = bool(res_point["converged"])
     any_exceed = bool(res_point["exceeds_measured_strain"])
 
@@ -769,6 +790,11 @@ def propagate_cqr_envelope(
         _, sc = compute_response_spectrum(rc["acc_surface_g"], dt=dt, periods_s=periods)
         corner_sas.append(sc)
         corner_pgas.append(rc["pga_surface_g"])
+        corner_results.append(rc)
+        corner_convs.append(bool(rc["converged"]))
+        corner_n_iters.append(int(rc["n_iter"]))
+        corner_rel_errs.append(float(rc["max_rel_err"]))
+        corner_exceeds.append(bool(rc["exceeds_measured_strain"]))
         all_conv = all_conv and bool(rc["converged"])
         any_exceed = any_exceed or bool(rc["exceeds_measured_strain"])
 
@@ -790,6 +816,115 @@ def propagate_cqr_envelope(
         "sa_cqr_upper_g": sa_upper,
         "all_converged": all_conv,
         "any_exceeds_measured_strain": any_exceed,
+        "point_converged": bool(res_point["converged"]),
+        "point_n_iter": int(res_point["n_iter"]),
+        "point_max_rel_err": float(res_point["max_rel_err"]),
+        "n_corners_evaluated": 4,
+        "n_corners_converged": int(sum(corner_convs)),
+        "max_corner_n_iter": int(max([int(res_point["n_iter"])] + corner_n_iters)),
+        "max_corner_rel_err": float(max([float(res_point["max_rel_err"])] + corner_rel_errs)),
+        "n_corners_exceeds_measured_strain": int(sum(corner_exceeds)),
+        "corner_sa_list": corner_sas,
+        "corner_pga_list": corner_pgas,
+        "corner_results": corner_results,
+        "envelope_type": envelope_label,
+    }
+
+
+def _effective_column_period_s(
+    res_dict: Dict,
+    profile_height_m: float,
+    gmax_MPa: float,
+    density_Mg_m3: float,
+) -> float:
+    """Compute effective 1D fundamental site period T_1 = 4 * sum(h_i / V_{s,i}) [s]."""
+    final_gg = np.maximum(np.asarray(res_dict["final_gg_profile"], dtype=float), 0.01)
+    n_sub = max(len(final_gg), 1)
+    h_sub = float(profile_height_m) / float(n_sub)
+    vs0 = np.sqrt(float(gmax_MPa) * 1e6 / (float(density_Mg_m3) * 1000.0))
+    vs_layers = vs0 * np.sqrt(final_gg)
+    return float(4.0 * np.sum(h_sub / vs_layers))
+
+
+def validate_sra_envelope_interior_and_resonance(
+    acc_rock_g: np.ndarray,
+    dt: float,
+    gmax_MPa: float,
+    density_Mg_m3: float,
+    curve_strains_pct: np.ndarray,
+    gg_ci_lower: np.ndarray,
+    gg_ci_upper: np.ndarray,
+    d_ci_lower: np.ndarray,
+    d_ci_upper: np.ndarray,
+    env_4corner: Dict,
+    n_gg_levels: int = 5,
+    n_d_levels: int = 3,
+    **sra_kwargs,
+) -> Dict:
+    """
+    Sample interior soil-curve combinations inside [gg_ci_lower, gg_ci_upper] x [d_ci_lower, d_ci_upper]
+    to test non-monotonic resonance overshoot beyond the 4-corner deterministic envelope (FAR-13).
+    """
+    periods = env_4corner["periods_s"]
+    sa_4_lo = env_4corner["sa_cqr_lower_g"]
+    sa_4_hi = env_4corner["sa_cqr_upper_g"]
+    profile_height_m = float(sra_kwargs.get("profile_height_m", 30.0))
+
+    t_eff_list: List[float] = [
+        _effective_column_period_s(env_4corner["sra_point"], profile_height_m, gmax_MPa, density_Mg_m3)
+    ]
+    for rc in env_4corner.get("corner_results", []):
+        t_eff_list.append(_effective_column_period_s(rc, profile_height_m, gmax_MPa, density_Mg_m3))
+
+    wg_grid = np.linspace(0.0, 1.0, max(int(n_gg_levels), 3))
+    wd_grid = np.linspace(0.0, 1.0, max(int(n_d_levels), 2))
+
+    interior_sas: List[np.ndarray] = []
+    for wg in wg_grid:
+        for wd in wd_grid:
+            if (abs(wg) < 1e-9 or abs(wg - 1.0) < 1e-9) and (abs(wd) < 1e-9 or abs(wd - 1.0) < 1e-9):
+                continue
+            gg_int = (1.0 - wg) * gg_ci_lower + wg * gg_ci_upper
+            d_int = (1.0 - wd) * d_ci_lower + wd * d_ci_upper
+            r_int = run_equivalent_linear_sra(
+                acc_rock_g=acc_rock_g,
+                dt=dt,
+                gmax_MPa=gmax_MPa,
+                density_Mg_m3=density_Mg_m3,
+                curve_strains_pct=curve_strains_pct,
+                curve_gg=gg_int,
+                curve_d_pct=d_int,
+                **sra_kwargs,
+            )
+            _, sa_int = compute_response_spectrum(r_int["acc_surface_g"], dt=dt, periods_s=periods)
+            interior_sas.append(sa_int)
+            t_eff_list.append(_effective_column_period_s(r_int, profile_height_m, gmax_MPa, density_Mg_m3))
+
+    if len(interior_sas) == 0:
+        return {
+            "n_interior_curves": 0,
+            "interior_sa_inclusion_rate_pct": 100.0,
+            "max_interior_overshoot_g": 0.0,
+            "max_interior_undershoot_g": 0.0,
+            "resonance_period_spread_s": float(max(t_eff_list) - min(t_eff_list)),
+            "sa_interior_aug_lower_g": sa_4_lo.copy(),
+            "sa_interior_aug_upper_g": sa_4_hi.copy(),
+        }
+
+    int_arr = np.vstack(interior_sas)
+    inside = (int_arr >= sa_4_lo[None, :] - 1e-12) & (int_arr <= sa_4_hi[None, :] + 1e-12)
+    inclusion_pct = float(np.mean(inside) * 100.0)
+    overshoot_g = float(max(0.0, np.max(int_arr - sa_4_hi[None, :])))
+    undershoot_g = float(max(0.0, np.max(sa_4_lo[None, :] - int_arr)))
+
+    return {
+        "n_interior_curves": int(len(interior_sas)),
+        "interior_sa_inclusion_rate_pct": inclusion_pct,
+        "max_interior_overshoot_g": overshoot_g,
+        "max_interior_undershoot_g": undershoot_g,
+        "resonance_period_spread_s": float(max(t_eff_list) - min(t_eff_list)),
+        "sa_interior_aug_lower_g": np.minimum(sa_4_lo, np.min(int_arr, axis=0)),
+        "sa_interior_aug_upper_g": np.maximum(sa_4_hi, np.max(int_arr, axis=0)),
     }
 
 
@@ -803,20 +938,41 @@ def run_site_response_benchmark(
     n_splits: int = 5,
     max_motions: Optional[int] = None,
     periods_s: Optional[np.ndarray] = None,
+    uq_groups: Optional[np.ndarray] = None,
+    non_convergence_policy: str = "warn",
+    exceedance_policy: str = "warn",
+    validate_interior: bool = True,
+    interior_grid: Tuple[int, int] = (5, 3),
+    sra_solver_kwargs: Optional[Dict] = None,
 ) -> Tuple[pd.DataFrame, pd.DataFrame, Dict]:
     """
     Run downstream 1D equivalent-linear SRA benchmark on out-of-fold test specimens
     comparing Measured Lab RC (Ground Truth), Exact Darendeli (2001), and Virtual-RC
-    (+ 4-corner CQR 95% uncertainty envelope).
+    with a 4-Corner Deterministic Sensitivity Envelope (CQR Input Bounds), plus
+    per-case solver convergence, strain-exceedance diagnostics, and interior resonance checks.
     """
+    valid_policies = {"warn", "exclude", "raise"}
+    if non_convergence_policy not in valid_policies:
+        raise ValueError(f"Invalid non_convergence_policy='{non_convergence_policy}'; must be one of {valid_policies}.")
+    if exceedance_policy not in valid_policies:
+        raise ValueError(f"Invalid exceedance_policy='{exceedance_policy}'; must be one of {valid_policies}.")
+
     n_eff_splits = min(n_splits, df["Specimen_ID"].nunique())
     if preds is None:
+        if uq_groups is None:
+            raw_archive_path = "data/external/Italian_Clays_Archive.xlsx"
+            if os.path.exists(raw_archive_path):
+                site_meta = load_specimen_site_metadata(raw_archive_path)
+                merged_sites = df[["Specimen_ID"]].merge(site_meta, on="Specimen_ID", how="left")["Site"]
+                if merged_sites.notna().sum() == len(df):
+                    uq_groups = merged_sites.values
         _, preds, _ = run_cross_validation(
             df,
             n_splits=n_eff_splits,
             models_to_run=["baseline", "catboost", "lightgbm", "extratrees", "ensemble"],
             compute_cqr=True,
             compute_shap=False,
+            uq_groups=uq_groups,
         )
 
     gkf = GroupKFold(n_splits=n_eff_splits)
@@ -844,6 +1000,8 @@ def run_site_response_benchmark(
         "n_sublayers": 15,
         "vs_rock_mps": vs_rock_mps,
     }
+    if sra_solver_kwargs:
+        sra_kwargs.update(sra_solver_kwargs)
 
     case_records: List[Dict] = []
     profile_metadata: List[Dict] = []
@@ -932,6 +1090,42 @@ def run_site_response_benchmark(
                 cqr_cov = float(np.mean((sa_gt >= sa_lo) & (sa_gt <= sa_hi)) * 100.0)
                 cqr_width = float(np.mean(sa_hi - sa_lo))
 
+                if validate_interior:
+                    int_val = validate_sra_envelope_interior_and_resonance(
+                        acc_rock_g=acc_rock,
+                        dt=dt,
+                        gmax_MPa=gmax_MPa,
+                        density_Mg_m3=rho_Mg_m3,
+                        curve_strains_pct=strains,
+                        gg_ci_lower=gg_lo,
+                        gg_ci_upper=gg_hi,
+                        d_ci_lower=d_lo,
+                        d_ci_upper=d_hi,
+                        env_4corner=env_vrc,
+                        n_gg_levels=interior_grid[0],
+                        n_d_levels=interior_grid[1],
+                        **sra_kwargs,
+                    )
+                    sa_aug_lo = int_val["sa_interior_aug_lower_g"]
+                    sa_aug_hi = int_val["sa_interior_aug_upper_g"]
+                    aug_cov = float(np.mean((sa_gt >= sa_aug_lo) & (sa_gt <= sa_aug_hi)) * 100.0)
+                else:
+                    int_val = None
+                    aug_cov = cqr_cov
+
+                all_conv = bool(res_gt["converged"] and res_dar["converged"] and env_vrc["all_converged"])
+                exceed_gt = bool(res_gt["exceeds_measured_strain"])
+                exceed_dar = bool(res_dar["exceeds_measured_strain"])
+                exceed_vrc = bool(env_vrc["sra_point"]["exceeds_measured_strain"])
+                exceed_corners_n = int(env_vrc["n_corners_exceeds_measured_strain"])
+                exceed_any = bool(exceed_gt or exceed_dar or bool(env_vrc["any_exceeds_measured_strain"]))
+
+                include_case = True
+                if non_convergence_policy == "exclude" and not all_conv:
+                    include_case = False
+                if exceedance_policy == "exclude" and exceed_any:
+                    include_case = False
+
                 spectra_records[(spec, m_name, pga_f)] = {
                     "sa_gt": sa_gt,
                     "sa_dar": sa_dar,
@@ -964,16 +1158,77 @@ def run_site_response_benchmark(
                     "CQR_Sa_Coverage_pct": round(cqr_cov, 2),
                     "Mean_CQR_Band_Width_g": round(cqr_width, 5),
                     "Max_Eff_Strain_GT_pct": round(res_gt["max_eff_strain_pct"], 4),
+                    "Max_Eff_Strain_Dar_pct": round(res_dar["max_eff_strain_pct"], 4),
                     "Max_Eff_Strain_VRC_pct": round(env_vrc["sra_point"]["max_eff_strain_pct"], 4),
                     "Max_Lab_Strain_pct": round(float(strains[-1]), 4),
-                    "Exceeds_Lab_Strain_GT": bool(res_gt["exceeds_measured_strain"]),
-                    "Exceeds_Lab_Strain_VRC": bool(env_vrc["sra_point"]["exceeds_measured_strain"]),
-                    "All_Converged": bool(res_gt["converged"] and res_dar["converged"] and env_vrc["all_converged"]),
+                    "GT_Converged": bool(res_gt["converged"]),
+                    "GT_N_Iter": int(res_gt["n_iter"]),
+                    "GT_Max_Rel_Err": round(float(res_gt["max_rel_err"]), 6),
+                    "Dar_Converged": bool(res_dar["converged"]),
+                    "Dar_N_Iter": int(res_dar["n_iter"]),
+                    "Dar_Max_Rel_Err": round(float(res_dar["max_rel_err"]), 6),
+                    "VRC_Point_Converged": bool(env_vrc["point_converged"]),
+                    "VRC_Point_N_Iter": int(env_vrc["point_n_iter"]),
+                    "VRC_Point_Max_Rel_Err": round(float(env_vrc["point_max_rel_err"]), 6),
+                    "VRC_N_Corners_Converged": int(env_vrc["n_corners_converged"]),
+                    "VRC_Max_Corner_N_Iter": int(env_vrc["max_corner_n_iter"]),
+                    "VRC_Max_Corner_Rel_Err": round(float(env_vrc["max_corner_rel_err"]), 6),
+                    "All_Converged": all_conv,
+                    "Exceeds_Lab_Strain_GT": exceed_gt,
+                    "Exceeds_Lab_Strain_Dar": exceed_dar,
+                    "Exceeds_Lab_Strain_VRC": exceed_vrc,
+                    "Exceeds_Lab_Strain_Corners_Count": exceed_corners_n,
+                    "Any_Exceeds_Lab_Strain": exceed_any,
+                    "Included_In_Primary_Summary": include_case,
+                    "Envelope_Type": env_vrc["envelope_type"],
+                    "Interior_Sa_Inclusion_pct": round(int_val["interior_sa_inclusion_rate_pct"], 2) if int_val else float("nan"),
+                    "Max_Interior_Overshoot_g": round(int_val["max_interior_overshoot_g"], 5) if int_val else float("nan"),
+                    "Max_Interior_Undershoot_g": round(int_val["max_interior_undershoot_g"], 5) if int_val else float("nan"),
+                    "Resonance_Period_Spread_s": round(int_val["resonance_period_spread_s"], 4) if int_val else float("nan"),
+                    "Interior_Aug_Sa_Coverage_pct": round(aug_cov, 2),
                 })
 
     case_df = pd.DataFrame(case_records)
 
+    n_non_conv = int((~case_df["All_Converged"]).sum())
+    if n_non_conv > 0:
+        msg = f"SRA solver did not converge within max_iter for {n_non_conv}/{len(case_df)} case runs."
+        if non_convergence_policy == "raise":
+            raise RuntimeError(msg)
+        elif non_convergence_policy == "warn":
+            logger.warning(msg)
+
+    n_exceed_any = int(case_df["Any_Exceeds_Lab_Strain"].sum())
+    if n_exceed_any > 0:
+        msg = (
+            f"Effective shear strain exceeded max measured laboratory strain in {n_exceed_any}/{len(case_df)} "
+            f"cases (endpoint strain capping active across GT/Dar/VRC/corners)."
+        )
+        if exceedance_policy == "raise":
+            raise RuntimeError(msg)
+        elif exceedance_policy == "warn":
+            logger.warning(msg)
+
     def _summarize(sub_df: pd.DataFrame, label: str) -> Dict:
+        if len(sub_df) == 0:
+            return {
+                "Intensity_Level": label,
+                "N_Cases": 0,
+                "Non_Converged_Cases": 0,
+                "Darendeli_PGA_MAE_g": 0.0,
+                "VirtualRC_PGA_MAE_g": 0.0,
+                "PGA_MAE_Reduction_pct": 0.0,
+                "Darendeli_Sa_MAE_g": 0.0,
+                "VirtualRC_Sa_MAE_g": 0.0,
+                "Sa_MAE_Reduction_pct": 0.0,
+                "CQR_Sa_Coverage_pct": 0.0,
+                "Mean_CQR_Band_Width_g": 0.0,
+                "Exceeds_Lab_Strain_Cases": 0,
+                "Any_Exceeds_Lab_Strain_Cases": 0,
+                "Interior_Sa_Inclusion_pct": 100.0 if validate_interior else float("nan"),
+                "Max_Interior_Overshoot_g": 0.0 if validate_interior else float("nan"),
+                "Envelope_Type": "4-Corner Deterministic Sensitivity Envelope",
+            }
         dar_pga = float(sub_df["PGA_AE_Darendeli_g"].mean())
         vrc_pga = float(sub_df["PGA_AE_VirtualRC_g"].mean())
         dar_sa = float(sub_df["Sa_MAE_Darendeli_g"].mean())
@@ -983,6 +1238,7 @@ def run_site_response_benchmark(
         return {
             "Intensity_Level": label,
             "N_Cases": int(len(sub_df)),
+            "Non_Converged_Cases": int((~sub_df["All_Converged"]).sum()),
             "Darendeli_PGA_MAE_g": round(dar_pga, 5),
             "VirtualRC_PGA_MAE_g": round(vrc_pga, 5),
             "PGA_MAE_Reduction_pct": round(pga_red, 2),
@@ -992,14 +1248,35 @@ def run_site_response_benchmark(
             "CQR_Sa_Coverage_pct": round(float(sub_df["CQR_Sa_Coverage_pct"].mean()), 2),
             "Mean_CQR_Band_Width_g": round(float(sub_df["Mean_CQR_Band_Width_g"].mean()), 5),
             "Exceeds_Lab_Strain_Cases": int(sub_df["Exceeds_Lab_Strain_GT"].sum()),
+            "Any_Exceeds_Lab_Strain_Cases": int(sub_df["Any_Exceeds_Lab_Strain"].sum()),
+            "Interior_Sa_Inclusion_pct": round(float(sub_df["Interior_Sa_Inclusion_pct"].mean()), 2) if validate_interior else float("nan"),
+            "Max_Interior_Overshoot_g": round(float(sub_df["Max_Interior_Overshoot_g"].max()), 5) if validate_interior else float("nan"),
+            "Envelope_Type": "4-Corner Deterministic Sensitivity Envelope",
         }
 
+    primary_df = case_df[case_df["Included_In_Primary_Summary"]]
     summary_rows = [
-        _summarize(case_df[case_df["PGA_Rock_g"] == float(pga)], f"PGA_rock = {float(pga):.2f}g")
+        _summarize(primary_df[primary_df["PGA_Rock_g"] == float(pga)], f"PGA_rock = {float(pga):.2f}g")
         for pga in pga_levels_g
     ]
-    summary_rows.append(_summarize(case_df, "Overall (All Intensities)"))
+    summary_rows.append(_summarize(primary_df, "Overall (All Intensities)"))
+    summary_rows.append(_summarize(case_df[case_df["All_Converged"]], "Converged Only (All Models)"))
+    summary_rows.append(
+        _summarize(
+            case_df[case_df["All_Converged"] & (~case_df["Any_Exceeds_Lab_Strain"])],
+            "Converged & In-Domain (<= Lab Max Strain)",
+        )
+    )
     summary_df = pd.DataFrame(summary_rows)
+
+    interior_val_df = None
+    if validate_interior:
+        interior_val_df = case_df[[
+            "Specimen_ID", "Fold", "Motion_Name", "PGA_Rock_g",
+            "CQR_Sa_Coverage_pct", "Interior_Aug_Sa_Coverage_pct",
+            "Interior_Sa_Inclusion_pct", "Max_Interior_Overshoot_g",
+            "Max_Interior_Undershoot_g", "Resonance_Period_Spread_s",
+        ]].copy()
 
     payload = {
         "periods_s": periods,
@@ -1009,6 +1286,11 @@ def run_site_response_benchmark(
         "spectra": spectra_records,
         "profile_height_m": profile_height_m,
         "vs_rock_mps": vs_rock_mps,
+        "non_convergence_policy": non_convergence_policy,
+        "exceedance_policy": exceedance_policy,
+        "envelope_type": "4-Corner Deterministic Sensitivity Envelope (CQR Input Bounds; not a calibrated 95% joint output CI)",
+        "uq_split_roles": preds.get("uq_split_roles"),
+        "interior_validation_df": interior_val_df,
     }
     return case_df, summary_df, payload
 
@@ -1020,13 +1302,27 @@ def export_site_response_results(
     output_dir: str = "results",
 ) -> Tuple[str, str]:
     """
-    Export downstream 1D site response benchmark summary tables to
-    results/site_response_error_summary.csv and results/site_response_error_summary.md.
+    Export downstream 1D site response benchmark summary tables, per-case convergence/
+    strain diagnostics, and interior envelope validation to `output_dir`.
     """
     os.makedirs(output_dir, exist_ok=True)
     csv_path = os.path.join(output_dir, "site_response_error_summary.csv")
     summary_df.to_csv(csv_path, index=False)
     logger.info(f"Saved site response summary CSV to: {csv_path}")
+
+    case_csv_path = os.path.join(output_dir, "site_response_case_diagnostics.csv")
+    case_df.to_csv(case_csv_path, index=False)
+    logger.info(f"Saved per-case SRA diagnostics CSV to: {case_csv_path}")
+
+    if isinstance(payload.get("interior_validation_df"), pd.DataFrame):
+        int_csv_path = os.path.join(output_dir, "site_response_interior_validation.csv")
+        payload["interior_validation_df"].to_csv(int_csv_path, index=False)
+        logger.info(f"Saved interior SRA envelope validation CSV to: {int_csv_path}")
+
+    if isinstance(payload.get("uq_split_roles"), pd.DataFrame):
+        uq_roles_path = os.path.join(output_dir, "site_response_uq_split_roles.csv")
+        payload["uq_split_roles"].to_csv(uq_roles_path, index=False)
+        logger.info(f"Saved SRA UQ split roles CSV to: {uq_roles_path}")
 
     # Build per-profile summary breakdown
     prof_rows = []
@@ -1059,30 +1355,38 @@ def export_site_response_results(
     prof_df = pd.DataFrame(prof_rows)
 
     overall = summary_df[summary_df["Intensity_Level"] == "Overall (All Intensities)"].iloc[0]
+    in_dom_sub = summary_df[summary_df["Intensity_Level"] == "Converged & In-Domain (<= Lab Max Strain)"]
+    conv_sub = summary_df[summary_df["Intensity_Level"] == "Converged Only (All Models)"]
+    n_non_conv_total = int((~case_df["All_Converged"]).sum())
+    n_exceed_gt_total = int(case_df["Exceeds_Lab_Strain_GT"].sum())
+    n_exceed_any_total = int(case_df["Any_Exceeds_Lab_Strain"].sum())
+
     md_path = os.path.join(output_dir, "site_response_error_summary.md")
     with open(md_path, "w", encoding="utf-8") as f:
         f.write("# Downstream 1D Equivalent-Linear Seismic Site Response Validation\n\n")
         f.write("Evaluates whether `Virtual-RC` out-of-fold $(G/G_{\\max}, D)$ predictions improve downstream geotechnical seismic site response predictions relative to **Exact Darendeli (2001)** when benchmarked against **Measured Laboratory RC Curves** (Ground Truth).\n\n")
         f.write("## Solver & Modeling Configuration\n\n")
         f.write(f"- **Wave Propagation Solver:** Self-contained 1D frequency-domain viscoelastic transfer function solver (Kramer 1996 / Strata) with complex modulus $G^* = G(1 + 2iD)$ and iterative effective strain $\\gamma_{{\\mathrm{{eff}}}} = 0.65 \\gamma_{{\\max}}$ (15 sublayers, 1.5% convergence tolerance).\n")
-        f.write(f"- **Soil Column & Bedrock:** Uniform $H = {payload['profile_height_m']:.0f}\\text{{ m}}$ clay profile using each specimen's measured $G_{{\\max}}$ and $\\rho$ overlying elastic bedrock ($V_{{s,\\mathrm{{rock}}}} = {payload['vs_rock_mps']:.0f}\\text{{ m/s}}$, $\\rho_{{\\mathrm{{rock}}}} = 2400\\text{{ kg/m}}^3$, $D_{{\\mathrm{{rock}}}} = 0.5\\%$, outcrop motion).\n")
+        f.write(f"- **Soil Column & Bedrock (Lab-$G_{{\\max}}$-Conditioned):** Uniform $H = {payload['profile_height_m']:.0f}\\text{{ m}}$ clay profile parameterized with each specimen's laboratory-measured $G_{{\\max}}$ and $\\rho$ (equivalent $V_s = \\sqrt{{G_{{\\max,\\mathrm{{lab}}}} / \\rho}}$; not field borehole $V_s$ measurements) overlying elastic bedrock ($V_{{s,\\mathrm{{rock}}}} = {payload['vs_rock_mps']:.0f}\\text{{ m/s}}$, $\\rho_{{\\mathrm{{rock}}}} = 2400\\text{{ kg/m}}^3$, $D_{{\\mathrm{{rock}}}} = 0.5\\%$, outcrop motion).\n")
         f.write(f"- **Input Ground Motions:** {len(payload['motions'])} deterministic synthetic broadband rock accelerograms (Clough-Penzien / Kanai-Tajimi filtered Gaussian noise with Saragoni-Hart envelopes) scaled to $PGA_{{\\mathrm{{rock}}}} \\in \\{{{', '.join(f'{p:.2f}g' for p in payload['pga_levels_g'])}\\}}$.\n")
-        f.write("- **Response Spectra & CQR Uncertainty:** 5%-damped Elastic $S_a(T)$ ($T \\in [0.05\\text{ s}, 3.0\\text{ s}]$) via exact Nigam & Jennings (1969) integration; 95% CQR uncertainty propagated via the **4-Corner Deterministic Envelope** $(G/G_{\\max,\\mathrm{lo/hi}}, D_{\\mathrm{lo/hi}})$.\n\n")
+        f.write(f"- **Response Spectra & Sensitivity Envelope:** 5%-damped Elastic $S_a(T)$ ($T \\in [0.05\\text{{ s}}, 3.0\\text{{ s}}]$) via exact Nigam & Jennings (1969) integration; input curve uncertainty is propagated as a **{payload.get('envelope_type', '4-Corner Deterministic Sensitivity Envelope')}** across disjoint Train/Cal/Test CQR curve bounds $(G/G_{{\\max,\\mathrm{{lo/hi}}}}, D_{{\\mathrm{{lo/hi}}}})$.\n")
+        f.write(f"- **Convergence & Strain-Domain Audit:** Across all {len(case_df)} cases, **{len(case_df) - n_non_conv_total}/{len(case_df)}** achieved full convergence across Ground Truth, Darendeli, VRC point, and all 4 corners (`All_Converged`); effective strain exceeded max measured laboratory strain in **{n_exceed_gt_total}** GT cases (**{n_exceed_any_total}** cases across any model/corner; see `results/site_response_case_diagnostics.csv`).\n\n")
 
         f.write("## Surface PGA & Spectral Acceleration $S_a(T)$ Error Summary\n\n")
-        f.write("| Intensity Level | Cases | Darendeli PGA MAE [g] | Virtual-RC PGA MAE [g] | PGA MAE Reduction [%] | Darendeli $S_a$ MAE [g] | Virtual-RC $S_a$ MAE [g] | $S_a$ MAE Reduction [%] | CQR 95% $S_a$ Coverage [%] | Mean CQR Band Width [g] | Exceeds Lab $\\gamma_{\\max}$ Cases |\n")
-        f.write("| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |\n")
+        f.write("| Intensity Level / Cohort | Cases | Non-Conv. | Darendeli PGA MAE [g] | Virtual-RC PGA MAE [g] | PGA MAE Red. [%] | Darendeli $S_a$ MAE [g] | Virtual-RC $S_a$ MAE [g] | $S_a$ MAE Red. [%] | 4-Corner $S_a$ Inclusion [%] | Mean Band Width [g] | Exceeds Lab $\\gamma_{\\max}$ (GT / Any) |\n")
+        f.write("| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |\n")
         for _, row in summary_df.iterrows():
             f.write(
-                f"| {row['Intensity_Level']} | {int(row['N_Cases'])} | "
+                f"| {row['Intensity_Level']} | {int(row['N_Cases'])} | {int(row['Non_Converged_Cases'])} | "
                 f"{row['Darendeli_PGA_MAE_g']:.4f} | {row['VirtualRC_PGA_MAE_g']:.4f} | {row['PGA_MAE_Reduction_pct']:+.2f}% | "
                 f"{row['Darendeli_Sa_MAE_g']:.4f} | {row['VirtualRC_Sa_MAE_g']:.4f} | {row['Sa_MAE_Reduction_pct']:+.2f}% | "
-                f"{row['CQR_Sa_Coverage_pct']:.2f}% | {row['Mean_CQR_Band_Width_g']:.4f} | {int(row['Exceeds_Lab_Strain_Cases'])} |\n"
+                f"{row['CQR_Sa_Coverage_pct']:.2f}% | {row['Mean_CQR_Band_Width_g']:.4f} | "
+                f"{int(row['Exceeds_Lab_Strain_Cases'])} / {int(row['Any_Exceeds_Lab_Strain_Cases'])} |\n"
             )
         f.write("\n")
 
-        f.write("## Per-Profile Breakdown (5-Fold GroupKFold Out-of-Fold Test Specimens)\n\n")
-        f.write("| Specimen | Fold | USCS | $PI$ [%] | $G_{\\max}$ [MPa] | $V_s$ [m/s] | Lab $\\gamma_{\\max}$ [%] | Peak $\\gamma_{\\mathrm{eff}}$ [%] | Dar PGA MAE [g] | VRC PGA MAE [g] | PGA Red. [%] | Dar $S_a$ MAE [g] | VRC $S_a$ MAE [g] | $S_a$ Red. [%] | CQR Cov. [%] |\n")
+        f.write("## Per-Profile Breakdown (Out-of-Fold Test Specimens)\n\n")
+        f.write("| Specimen | Fold | USCS | $PI$ [%] | Lab $G_{\\max}$ [MPa] | Derived $V_s$ [m/s] | Lab $\\gamma_{\\max}$ [%] | Peak $\\gamma_{\\mathrm{eff}}$ [%] | Dar PGA MAE [g] | VRC PGA MAE [g] | PGA Red. [%] | Dar $S_a$ MAE [g] | VRC $S_a$ MAE [g] | $S_a$ Red. [%] | 4-Corner Incl. [%] |\n")
         f.write("| --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |\n")
         for _, r in prof_df.iterrows():
             f.write(
@@ -1094,10 +1398,24 @@ def export_site_response_results(
             )
         f.write("\n")
 
-        f.write("## Key Findings\n\n")
-        f.write(f"- **Surface PGA Accuracy:** Across all {int(overall['N_Cases'])} site response simulations, `Virtual-RC` reduces Surface PGA MAE from **{overall['Darendeli_PGA_MAE_g']:.4f}g** (Exact Darendeli 2001) to **{overall['VirtualRC_PGA_MAE_g']:.4f}g** (**{overall['PGA_MAE_Reduction_pct']:.2f}% reduction**).\n")
+        f.write("## Key Findings & Methodological Qualifications\n\n")
+        f.write(f"- **Surface PGA Accuracy (Primary {int(overall['N_Cases'])} Cases):** `Virtual-RC` reduces Surface PGA MAE from **{overall['Darendeli_PGA_MAE_g']:.4f}g** (Exact Darendeli 2001) to **{overall['VirtualRC_PGA_MAE_g']:.4f}g** (**{overall['PGA_MAE_Reduction_pct']:.2f}% reduction**).\n")
         f.write(f"- **Elastic Response Spectrum $S_a(T)$ Accuracy:** Across $T \\in [0.05\\text{{ s}}, 3.0\\text{{ s}}]$, `Virtual-RC` reduces Spectral Acceleration MAE from **{overall['Darendeli_Sa_MAE_g']:.4f}g** to **{overall['VirtualRC_Sa_MAE_g']:.4f}g** (**{overall['Sa_MAE_Reduction_pct']:.2f}% reduction**).\n")
-        f.write(f"- **Downstream 95% CQR Uncertainty Propagation:** Propagating the heteroscedastic 95% CQR bounds via the 4-corner envelope achieves **{overall['CQR_Sa_Coverage_pct']:.2f}% empirical spectral coverage** of the Ground Truth $S_a(T)$ curves with mean uncertainty band width **{overall['Mean_CQR_Band_Width_g']:.4f}g**.\n")
+        if len(in_dom_sub) > 0:
+            ind = in_dom_sub.iloc[0]
+            f.write(f"- **Strictly Converged & In-Domain Cohort ($\\gamma_{{\\mathrm{{eff}}}} \\le \\gamma_{{\\mathrm{{lab,max}}}}$, $N={int(ind['N_Cases'])}$):** PGA MAE reduction is **{ind['PGA_MAE_Reduction_pct']:.2f}%** and $S_a(T)$ MAE reduction is **{ind['Sa_MAE_Reduction_pct']:.2f}%**.\n")
+        if len(conv_sub) > 0:
+            cvr = conv_sub.iloc[0]
+            f.write(f"- **All-Converged Cohort ($N={int(cvr['N_Cases'])}$):** PGA MAE reduction is **{cvr['PGA_MAE_Reduction_pct']:.2f}%** and $S_a(T)$ MAE reduction is **{cvr['Sa_MAE_Reduction_pct']:.2f}%**.\n")
+        f.write(
+            f"- **4-Corner Deterministic Sensitivity Envelope vs. Interior Nonlinearity:** The 4-corner envelope encloses Ground Truth $S_a(T)$ curves at **{overall['CQR_Sa_Coverage_pct']:.2f}%** mean period-wise rate (band width **{overall['Mean_CQR_Band_Width_g']:.4f}g**). "
+            f"Note that this 4-corner propagation is a **deterministic sensitivity bracket** of disjoint CQR input bounds, not a formal 95% joint output prediction interval."
+        )
+        if pd.notna(overall.get("Interior_Sa_Inclusion_pct", np.nan)):
+            f.write(
+                f" Sampling intermediate interior $(G/G_{{\\max}}, D)$ curves confirms non-monotonic resonance-period shifting inside the box (`mean interior Sa inclusion = {overall['Interior_Sa_Inclusion_pct']:.2f}%`, max interior overshoot above the 4-corner upper envelope = **{overall['Max_Interior_Overshoot_g']:.4f}g**; see `results/site_response_interior_validation.csv`)."
+            )
+        f.write("\n")
 
     logger.info(f"Saved site response summary Markdown to: {md_path}")
     return csv_path, md_path
@@ -1167,7 +1485,7 @@ def plot_site_response_spectra(
 
             ax.fill_between(
                 periods, sa_lo_mean, sa_hi_mean,
-                color="forestgreen", alpha=0.22, label="Virtual-RC 95% CQR Band", zorder=2
+                color="forestgreen", alpha=0.22, label="VRC 4-Corner Sensitivity Band", zorder=2
             )
             ax.semilogx(
                 periods, sa_dar_mean,
@@ -1202,7 +1520,7 @@ def plot_site_response_spectra(
 
             ann = (
                 f"$S_a$ MAE: Dar {dar_sa_mae:.3f}g | VRC {vrc_sa_mae:.3f}g\n"
-                f"CQR Cov: {cov_pct:.1f}%"
+                f"4-Corner Incl: {cov_pct:.1f}%"
             )
             ax.text(
                 0.97, 0.94, ann,
@@ -1224,7 +1542,7 @@ def plot_site_response_spectra(
         "1D Equivalent-Linear Site Response Validation: Surface 5%-Damped Elastic Response Spectra\n"
         f"(H = {payload['profile_height_m']:.0f} m over $V_{{s,\\mathrm{{rock}}}}$ = {payload['vs_rock_mps']:.0f} m/s | "
         f"Overall MAE Reduction: PGA {overall['PGA_MAE_Reduction_pct']:+.1f}%, $S_a(T)$ {overall['Sa_MAE_Reduction_pct']:+.1f}% | "
-        f"95% CQR Coverage: {overall['CQR_Sa_Coverage_pct']:.1f}%)"
+        f"4-Corner Sensitivity $S_a$ Inclusion: {overall['CQR_Sa_Coverage_pct']:.1f}%)"
     )
     fig.suptitle(suptitle, fontsize=13.5, fontweight="bold", y=0.992)
     fig.legend(

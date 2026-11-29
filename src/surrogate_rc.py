@@ -16,10 +16,12 @@ Implements:
    - GPSurrogate (Gaussian Process Regressor)
    - PhysicsEnsembleSurrogate (monotonically constrained blend)
 4. Split/CV Conformal Prediction 95% Confidence Intervals
-5. Field Vs / Bender-Element Gmax-Anchored Modulus Reconstruction:
+5. Lab-Gmax-Conditioned (Prospective Field Vs) Modulus Reconstruction:
    G_reconstructed(gamma) = (G/Gmax)_pred * Gmax
 """
 
+import logging
+import warnings
 from typing import Dict, List, Optional, Tuple, Union
 import numpy as np
 import pandas as pd
@@ -179,6 +181,41 @@ def enforce_monotonicity(
     return projected[reverse_order]
 
 
+def assess_damping_stress_applicability(
+    confining_pressures_kPa: Union[np.ndarray, List[float], float],
+    low_stress_threshold_kPa: float = 100.0,
+) -> Dict[str, Union[bool, int, float, str]]:
+    """
+    Assess whether effective confining pressures sigma'_0 lie outside the primary
+    low-stress inversion regime (sigma'_0 < 100 kPa).
+
+    Sparse low-stress Italian clay archive records (sigma'_0 <= 60 kPa, n=9 specimens,
+    predominantly overconsolidated) can induce localized Vucetic-Dobry damping ordering
+    inversions peaking above +1% near 50-90 kPa. Note also that unconstrained-stress
+    tree residuals do not strictly enforce global dD/d(sigma'_0) <= 0 everywhere
+    (smaller secondary tree-bin steps can still appear at higher stresses on dense grids).
+    """
+    s0 = np.atleast_1d(np.asarray(confining_pressures_kPa, dtype=float))
+    n_low = int(np.sum(s0 < float(low_stress_threshold_kPa)))
+    min_s0 = float(np.min(s0)) if len(s0) > 0 else float("nan")
+    in_domain = (n_low == 0)
+    warning_msg = ""
+    if not in_domain:
+        warning_msg = (
+            f"Low confining stress damping applicability warning: {n_low}/{len(s0)} points have "
+            f"sigma'_0 < {low_stress_threshold_kPa:.0f} kPa (min = {min_s0:.1f} kPa), where sparse "
+            f"overconsolidated records cause peak damping ordering inversions (and stress-unconstrained "
+            f"tree residuals do not guarantee global dD/d(sigma'_0) <= 0)."
+        )
+    return {
+        "in_strict_monotonic_domain": bool(in_domain),
+        "n_low_stress_points": n_low,
+        "min_confining_pressure_kPa": min_s0,
+        "threshold_kPa": float(low_stress_threshold_kPa),
+        "warning_message": warning_msg,
+    }
+
+
 class CatBoostSurrogate:
     """
     Physics-Guided CatBoost Regressor for G/Gmax and Damping D.
@@ -196,7 +233,8 @@ class CatBoostSurrogate:
         gamma_feature_idx: int = 7,
         random_seed: int = 42,
         enforce_monotone_constraints: bool = True,
-        monotone_constraints: Optional[Union[bool, dict]] = None
+        monotone_constraints: Optional[Union[bool, dict]] = None,
+        extra_monotone_d: Optional[Dict[int, int]] = None,
     ):
         self.gamma_feature_idx = gamma_feature_idx
 
@@ -209,7 +247,7 @@ class CatBoostSurrogate:
             elif isinstance(monotone_constraints, dict):
                 self.enforce_monotone_constraints = True
                 mc_gg = monotone_constraints
-                mc_d = monotone_constraints
+                mc_d = dict(monotone_constraints)
             else:
                 self.enforce_monotone_constraints = False
                 mc_gg = None
@@ -218,6 +256,10 @@ class CatBoostSurrogate:
             self.enforce_monotone_constraints = enforce_monotone_constraints
             mc_gg = {self.gamma_feature_idx: -1} if enforce_monotone_constraints else None
             mc_d = {self.gamma_feature_idx: 1} if enforce_monotone_constraints else None
+
+        if extra_monotone_d:
+            mc_d = dict(mc_d) if mc_d is not None else {}
+            mc_d.update({int(k): int(v) for k, v in extra_monotone_d.items()})
 
         self.model_gg = CatBoostRegressor(
             iterations=iterations,
@@ -296,13 +338,17 @@ class LightGBMSurrogate:
         reg_lambda: float = 1.0,
         gamma_feature_idx: int = 7,
         n_features: int = 17,
-        random_state: int = 42
+        random_state: int = 42,
+        extra_monotone_d: Optional[Dict[int, int]] = None,
     ):
         self.gamma_feature_idx = gamma_feature_idx
         mc_gg = [0] * n_features
         mc_gg[gamma_feature_idx] = -1
         mc_d = [0] * n_features
         mc_d[gamma_feature_idx] = 1
+        if extra_monotone_d:
+            for feat_idx, sign in extra_monotone_d.items():
+                mc_d[int(feat_idx)] = int(sign)
 
         self.model_gg = lgb.LGBMRegressor(
             n_estimators=n_estimators,
@@ -507,17 +553,31 @@ class GPSurrogate:
 class PhysicsEnsembleSurrogate:
     """
     Physics-Constrained Blending Ensemble combining CatBoost, ExtraTrees, and LightGBM.
-    Enforces strict physical monotonicity on G/Gmax and Damping D.
+    Enforces strict physical monotonicity along shear strain on G/Gmax and Damping D.
+
+    Applicability domain note:
+    Dense-grid confining-stress sweeps show peak damping ordering inversions below
+    100 kPa (driven by sparse overconsolidated archive specimens <= 60 kPa) and do not
+    guarantee global strict dD/d(sigma'_0) <= 0 monotonicity in unconstrained residuals.
     """
 
     def __init__(
         self,
         gamma_feature_idx: int = 7,
         n_features: int = 17,
-        random_state: int = 42
+        random_state: int = 42,
+        extra_monotone_d: Optional[Dict[int, int]] = None,
     ):
-        self.cb = CatBoostSurrogate(iterations=350, learning_rate=0.06, depth=6, gamma_feature_idx=gamma_feature_idx, random_seed=random_state)
-        self.lgb = LightGBMSurrogate(n_estimators=250, learning_rate=0.06, max_depth=6, gamma_feature_idx=gamma_feature_idx, n_features=n_features, random_state=random_state)
+        self.cb = CatBoostSurrogate(
+            iterations=350, learning_rate=0.06, depth=6,
+            gamma_feature_idx=gamma_feature_idx, random_seed=random_state,
+            extra_monotone_d=extra_monotone_d,
+        )
+        self.lgb = LightGBMSurrogate(
+            n_estimators=250, learning_rate=0.06, max_depth=6,
+            gamma_feature_idx=gamma_feature_idx, n_features=n_features, random_state=random_state,
+            extra_monotone_d=extra_monotone_d,
+        )
         self.et = ExtraTreesSurrogate(n_estimators=200, max_depth=14, min_samples_split=4, random_state=random_state)
 
     def fit(
@@ -538,8 +598,16 @@ class PhysicsEnsembleSurrogate:
         val_gg_dar: np.ndarray,
         val_d_dar: np.ndarray,
         strains: Optional[np.ndarray] = None,
-        specimen_ids: Optional[np.ndarray] = None
+        specimen_ids: Optional[np.ndarray] = None,
+        confining_pressures_kPa: Optional[np.ndarray] = None,
+        warn_low_stress: bool = False,
     ) -> Tuple[np.ndarray, np.ndarray]:
+        if confining_pressures_kPa is not None and warn_low_stress:
+            app_info = assess_damping_stress_applicability(confining_pressures_kPa)
+            if not app_info["in_strict_monotonic_domain"]:
+                warnings.warn(app_info["warning_message"], UserWarning, stacklevel=2)
+                logging.getLogger(__name__).warning(app_info["warning_message"])
+
         gg_cb, d_cb = self.cb.predict(X, val_gg_dar, val_d_dar)
         gg_lgb, d_lgb = self.lgb.predict(X, val_gg_dar, val_d_dar)
         gg_et, d_et = self.et.predict(X, val_gg_dar, val_d_dar)

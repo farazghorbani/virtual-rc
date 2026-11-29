@@ -1,0 +1,11 @@
+Model,Gmax_Perturbation_Std_pct,Equivalent_Vs_Error_pct,Anchoring_Condition,N_Points,N_Specimens,N_MC,G_Anchored_R2,G_Anchored_R2_Std,G_Anchored_MAE_MPa,G_Anchored_MAE_Std_MPa,G_Anchored_RMSE_MPa,G_Anchored_a20
+Exact Darendeli (2001),0.0,0.0,Exact Lab Gmax (Conditioned Baseline),2863,164,1,0.9805,0.0,4.0253,0.0,7.4562,0.913
+Exact Darendeli (2001),5.0,2.5,Lab Gmax + 5% Uncertainty (~2.5% Vs),2863,164,30,0.9725,0.0021,5.6541,0.1662,8.8493,0.9016
+Exact Darendeli (2001),10.0,5.0,Lab Gmax + 10% Uncertainty (~5.0% Vs),2863,164,30,0.9464,0.0045,8.3253,0.3059,12.3501,0.8334
+Exact Darendeli (2001),20.0,10.0,Lab Gmax + 20% Uncertainty (~10.0% Vs),2863,164,30,0.8499,0.0208,14.23,0.7834,20.6277,0.6312
+Exact Darendeli (2001),30.0,15.0,Lab Gmax + 30% Uncertainty (~15.0% Vs),2863,164,30,0.6711,0.0665,20.901,1.4423,30.4604,0.4693
+Physics-Constrained Ensemble,0.0,0.0,Exact Lab Gmax (Conditioned Baseline),2863,164,1,0.9934,0.0,2.0257,0.0,4.3414,0.9511
+Physics-Constrained Ensemble,5.0,2.5,Lab Gmax + 5% Uncertainty (~2.5% Vs),2863,164,30,0.9853,0.0019,4.3594,0.1938,6.4605,0.9453
+Physics-Constrained Ensemble,10.0,5.0,Lab Gmax + 10% Uncertainty (~5.0% Vs),2863,164,30,0.9588,0.0045,7.3896,0.396,10.8158,0.8862
+Physics-Constrained Ensemble,20.0,10.0,Lab Gmax + 20% Uncertainty (~10.0% Vs),2863,164,30,0.8612,0.0209,13.5817,0.8167,19.8242,0.6615
+Physics-Constrained Ensemble,30.0,15.0,Lab Gmax + 30% Uncertainty (~15.0% Vs),2863,164,30,0.6819,0.0635,20.4888,1.428,29.9571,0.4791

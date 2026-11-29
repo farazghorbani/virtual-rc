@@ -6,8 +6,8 @@ or user-supplied custom laboratory dataset (e.g., Sharif University lab data),
 evaluating:
 1. Normalized Modulus Reduction G/Gmax in (0, 1]
 2. Material Damping Ratio D [%]
-3. Field Vs / Bender-Element Anchored Shear Modulus G_anchored = (G/Gmax)_pred * Gmax [MPa]
-and exporting publication-grade comparison plots with Conformal Prediction 95% Confidence Intervals.
+3. Lab-Gmax-Conditioned (Prospective Field Vs) Anchored Shear Modulus G_anchored = (G/Gmax)_pred * Gmax_lab [MPa]
+and exporting publication-grade comparison plots with Conformal Prediction Confidence Intervals (disjoint Train/Cal/Test).
 """
 
 import os
@@ -18,7 +18,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 os.environ.setdefault("LOKY_MAX_CPU_COUNT", "4")
 import argparse
 import logging
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 import matplotlib
@@ -26,7 +26,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import shap
 from sklearn.model_selection import GroupKFold, LeaveOneGroupOut
-from sklearn.metrics import r2_score, mean_absolute_error
+from sklearn.metrics import r2_score, mean_absolute_error, mean_squared_error
 
 from src.data_loader import load_clean_data, load_specimen_site_metadata
 from src.physics_baseline import (
@@ -110,11 +110,17 @@ def run_cross_validation(
     groups: np.ndarray = None,
     splitter=None,
     compute_cqr: bool = True,
-    compute_shap: bool = True
+    compute_shap: bool = True,
+    uq_groups: Optional[np.ndarray] = None,
 ) -> Tuple[pd.DataFrame, Dict[str, Dict[str, np.ndarray]], ConformalPredictor]:
     """
     Run strict grouped cross-validation (default: 5-Fold GroupKFold by Specimen_ID,
     or custom groups/splitter such as LeaveOneGroupOut by geological Site).
+
+    Uncertainty quantification (Fixed Conformal & CQR) is evaluated with strict
+    3-way Train / Calibration / Held-out Test group isolation using ``uq_groups``
+    (defaulting to ``groups`` when not provided), while logging the legacy
+    pooled-OOF check strictly under ``preds["uq_diagnostic_pooled_oof"]``.
     """
     if models_to_run is None:
         models_to_run = [
@@ -133,10 +139,18 @@ def run_cross_validation(
 
     if groups is None:
         groups = df["Specimen_ID"].values
+    groups = np.asarray(groups)
+    if uq_groups is None:
+        uq_groups = groups
+    else:
+        uq_groups = np.asarray(uq_groups)
     if splitter is None:
         splitter = GroupKFold(n_splits=n_splits)
 
-    logger.info(f"Setting up grouped CV across {len(df)} points ({len(np.unique(groups))} groups)...")
+    logger.info(
+        f"Setting up grouped CV across {len(df)} points ({len(np.unique(groups))} eval groups, "
+        f"{len(np.unique(uq_groups))} UQ isolation groups)..."
+    )
 
     feature_eng = FeatureEngineer()
     X, priors = feature_eng.transform(df)
@@ -250,8 +264,9 @@ def run_cross_validation(
     oof_q_d_lo = np.zeros(len(df))
     oof_q_d_hi = np.zeros(len(df))
 
-    total_folds = splitter.get_n_splits(df, groups=groups)
-    for fold, (train_idx, val_idx) in enumerate(splitter.split(df, groups=groups), start=1):
+    fold_splits = list(splitter.split(df, groups=groups))
+    total_folds = len(fold_splits)
+    for fold, (train_idx, val_idx) in enumerate(fold_splits, start=1):
         if total_folds <= 10 or fold % 10 == 1 or fold == total_folds:
             logger.info(f"Processing Fold {fold}/{total_folds}...")
         X_train, X_val = X[train_idx], X[val_idx]
@@ -356,61 +371,256 @@ def run_cross_validation(
         preds["catboost"]["feature_names"] = feature_eng.feature_names
         preds["catboost"]["X"] = X
 
-    # Fixed Split/CV Conformal Calibration on out-of-fold predictions
+    # Disjoint Train / Calibration / Held-out Test UQ Calibration (FAR-5)
     conformal = ConformalPredictor(alpha=0.05)
     if "ensemble" in models_to_run:
-        conformal.calibrate(
-            y_gg_true=y_gg,
-            y_gg_pred=preds["ensemble"]["gg"],
-            y_d_true=y_d[d_meas_mask],
-            y_d_pred=preds["ensemble"]["d"][d_meas_mask]
-        )
-        ci_fixed = conformal.predict_intervals(preds["ensemble"]["gg"], preds["ensemble"]["d"])
-        preds["ensemble"]["fixed_gg_ci_lower"] = ci_fixed["gg_ci_lower"]
-        preds["ensemble"]["fixed_gg_ci_upper"] = ci_fixed["gg_ci_upper"]
-        preds["ensemble"]["fixed_d_ci_lower"] = ci_fixed["d_ci_lower"]
-        preds["ensemble"]["fixed_d_ci_upper"] = ci_fixed["d_ci_upper"]
-
         if compute_cqr:
-            cqr_add = CQRPredictor(alpha=0.05, mode="additive")
-            cqr_add.calibrate(
+            uq_split_role_records: List[Dict] = []
+            uq_fold_cal_records: List[Dict] = []
+            same_partition = np.array_equal(uq_groups, groups)
+
+            def _record_split_roles(fold_id: int, tr_i: np.ndarray, ca_i: np.ndarray, te_i: np.ndarray):
+                for role_name, role_arr in [("train", tr_i), ("calibration", ca_i), ("test", te_i)]:
+                    role_specs = spec_ids[role_arr]
+                    for sp in np.unique(role_specs):
+                        sp_mask = (role_specs == sp)
+                        sp_pos = role_arr[sp_mask]
+                        uq_split_role_records.append({
+                            "Fold": int(fold_id),
+                            "Split_Role": role_name,
+                            "Group_ID": str(groups[sp_pos[0]]),
+                            "UQ_Group_ID": str(uq_groups[sp_pos[0]]),
+                            "Specimen_ID": str(sp),
+                            "N_Points": int(len(sp_pos)),
+                            "N_D_Measured": int(np.sum(d_meas_mask[sp_pos])),
+                        })
+
+            for fold, (_, test_idx) in enumerate(fold_splits, start=1):
+                test_uq_vals = set(uq_groups[test_idx])
+                test_grp_vals = set(groups[test_idx])
+                non_test_mask = (~np.isin(uq_groups, list(test_uq_vals))) & (~np.isin(groups, list(test_grp_vals)))
+                non_test_idx = np.where(non_test_mask)[0]
+                if len(non_test_idx) == 0:
+                    raise ValueError(f"Fold {fold}: zero non-test samples remain after excluding test UQ groups.")
+
+                cal_idx = None
+                uq_train_idx = None
+                if same_partition and 3 <= total_folds <= 10:
+                    for offset in range(1, total_folds):
+                        cand_fold = (fold - 1 + offset) % total_folds
+                        cal_cand = fold_splits[cand_fold][1]
+                        tr_cand = np.setdiff1d(non_test_idx, cal_cand, assume_unique=False)
+                        if np.any(d_meas_mask[cal_cand]) and len(tr_cand) > 0:
+                            cal_idx = cal_cand
+                            uq_train_idx = tr_cand
+                            break
+                    if cal_idx is None:
+                        cand_fold = fold % total_folds
+                        cal_idx = fold_splits[cand_fold][1]
+                        uq_train_idx = np.setdiff1d(non_test_idx, cal_idx, assume_unique=False)
+                else:
+                    non_test_uq = uq_groups[non_test_idx]
+                    n_non_test_uq = len(np.unique(non_test_uq))
+                    if n_non_test_uq < 2:
+                        raise ValueError(
+                            f"Fold {fold}: need at least 2 disjoint UQ groups outside the test fold, got {n_non_test_uq}."
+                        )
+                    inner_n = min(5, n_non_test_uq)
+                    inner_gkf = GroupKFold(n_splits=inner_n)
+                    inner_splits = list(inner_gkf.split(non_test_idx, groups=non_test_uq))
+                    start_s = (fold - 1) % len(inner_splits)
+                    for step in range(len(inner_splits)):
+                        tr_rel, ca_rel = inner_splits[(start_s + step) % len(inner_splits)]
+                        cal_cand = non_test_idx[ca_rel]
+                        tr_cand = non_test_idx[tr_rel]
+                        if np.any(d_meas_mask[cal_cand]) and np.any(d_meas_mask[tr_cand]):
+                            cal_idx = cal_cand
+                            uq_train_idx = tr_cand
+                            break
+                    if cal_idx is None:
+                        tr_rel, ca_rel = inner_splits[start_s]
+                        uq_train_idx = non_test_idx[tr_rel]
+                        cal_idx = non_test_idx[ca_rel]
+
+                # Strict 3-way group isolation invariant
+                assert len(set(uq_groups[uq_train_idx]) & set(uq_groups[cal_idx])) == 0
+                assert len(set(uq_groups[cal_idx]) & set(uq_groups[test_idx])) == 0
+                assert len(set(uq_groups[uq_train_idx]) & set(uq_groups[test_idx])) == 0
+
+                _record_split_roles(fold, uq_train_idx, cal_idx, test_idx)
+
+                ens_uq = PhysicsEnsembleSurrogate(
+                    gamma_feature_idx=gamma_idx, n_features=n_features, random_state=42
+                )
+                ens_uq.fit(
+                    X[uq_train_idx], y_res_gg[uq_train_idx], y_res_d[uq_train_idx],
+                    d_fit_mask=d_meas_mask[uq_train_idx]
+                )
+                cal_gg_pt, cal_d_pt = ens_uq.predict(
+                    X[cal_idx], gg_dar[cal_idx], d_dar[cal_idx],
+                    strains=strains[cal_idx], specimen_ids=spec_ids[cal_idx]
+                )
+                test_gg_pt, test_d_pt = ens_uq.predict(
+                    X[test_idx], gg_dar[test_idx], d_dar[test_idx],
+                    strains=strains[test_idx], specimen_ids=spec_ids[test_idx]
+                )
+
+                cb_q_uq = CatBoostQuantileSurrogate(
+                    alpha_low=0.025, alpha_high=0.975,
+                    iterations=350, learning_rate=0.05, depth=4, l2_leaf_reg=5.0, random_seed=42
+                )
+                cb_q_uq.fit(
+                    X[uq_train_idx], y_res_gg[uq_train_idx], y_res_d[uq_train_idx],
+                    d_fit_mask=d_meas_mask[uq_train_idx]
+                )
+                cal_qgl, cal_qgh, cal_qdl, cal_qdh = cb_q_uq.predict(
+                    X[cal_idx], gg_dar[cal_idx], d_dar[cal_idx],
+                    strains=strains[cal_idx], specimen_ids=spec_ids[cal_idx], apply_isotonic=True
+                )
+                te_qgl, te_qgh, te_qdl, te_qdh = cb_q_uq.predict(
+                    X[test_idx], gg_dar[test_idx], d_dar[test_idx],
+                    strains=strains[test_idx], specimen_ids=spec_ids[test_idx], apply_isotonic=True
+                )
+
+                cal_d_mask = d_meas_mask[cal_idx]
+                conf_fold = ConformalPredictor(alpha=0.05)
+                conf_fold.calibrate(
+                    y_gg_true=y_gg[cal_idx], y_gg_pred=cal_gg_pt,
+                    y_d_true=y_d[cal_idx][cal_d_mask], y_d_pred=cal_d_pt[cal_d_mask]
+                )
+                ci_fixed_te = conf_fold.predict_intervals(test_gg_pt, test_d_pt)
+                preds["ensemble"]["fixed_gg_ci_lower"][test_idx] = ci_fixed_te["gg_ci_lower"]
+                preds["ensemble"]["fixed_gg_ci_upper"][test_idx] = ci_fixed_te["gg_ci_upper"]
+                preds["ensemble"]["fixed_d_ci_lower"][test_idx] = ci_fixed_te["d_ci_lower"]
+                preds["ensemble"]["fixed_d_ci_upper"][test_idx] = ci_fixed_te["d_ci_upper"]
+
+                cqr_add_fold = CQRPredictor(alpha=0.05, mode="additive")
+                cqr_add_fold.calibrate(
+                    y_gg_true=y_gg[cal_idx], gg_q_low=cal_qgl, gg_q_high=cal_qgh,
+                    y_d_true=y_d[cal_idx][cal_d_mask], d_q_low=cal_qdl[cal_d_mask], d_q_high=cal_qdh[cal_d_mask]
+                )
+                ci_add_te = cqr_add_fold.predict_intervals(
+                    te_qgl, te_qgh, te_qdl, te_qdh,
+                    strains=strains[test_idx], specimen_ids=spec_ids[test_idx], apply_isotonic=True
+                )
+                preds["ensemble"]["cqr_add_gg_ci_lower"][test_idx] = ci_add_te["gg_ci_lower"]
+                preds["ensemble"]["cqr_add_gg_ci_upper"][test_idx] = ci_add_te["gg_ci_upper"]
+                preds["ensemble"]["cqr_add_d_ci_lower"][test_idx] = ci_add_te["d_ci_lower"]
+                preds["ensemble"]["cqr_add_d_ci_upper"][test_idx] = ci_add_te["d_ci_upper"]
+
+                cqr_sc_fold = CQRPredictor(alpha=0.05, mode="scaled")
+                cqr_sc_fold.calibrate(
+                    y_gg_true=y_gg[cal_idx], gg_q_low=cal_qgl, gg_q_high=cal_qgh,
+                    y_d_true=y_d[cal_idx][cal_d_mask], d_q_low=cal_qdl[cal_d_mask], d_q_high=cal_qdh[cal_d_mask]
+                )
+                ci_sc_te = cqr_sc_fold.predict_intervals(
+                    te_qgl, te_qgh, te_qdl, te_qdh,
+                    strains=strains[test_idx], specimen_ids=spec_ids[test_idx], apply_isotonic=True
+                )
+                preds["ensemble"]["cqr_gg_ci_lower"][test_idx] = ci_sc_te["gg_ci_lower"]
+                preds["ensemble"]["cqr_gg_ci_upper"][test_idx] = ci_sc_te["gg_ci_upper"]
+                preds["ensemble"]["cqr_d_ci_lower"][test_idx] = ci_sc_te["d_ci_lower"]
+                preds["ensemble"]["cqr_d_ci_upper"][test_idx] = ci_sc_te["d_ci_upper"]
+
+                preds["ensemble"]["gg_ci_lower"][test_idx] = ci_sc_te["gg_ci_lower"]
+                preds["ensemble"]["gg_ci_upper"][test_idx] = ci_sc_te["gg_ci_upper"]
+                preds["ensemble"]["d_ci_lower"][test_idx] = ci_sc_te["d_ci_lower"]
+                preds["ensemble"]["d_ci_upper"][test_idx] = ci_sc_te["d_ci_upper"]
+
+                uq_fold_cal_records.append({
+                    "Fold": int(fold),
+                    "N_Train_Points": int(len(uq_train_idx)),
+                    "N_Cal_Points": int(len(cal_idx)),
+                    "N_Cal_D_Measured": int(np.sum(cal_d_mask)),
+                    "N_Test_Points": int(len(test_idx)),
+                    "Fixed_q_gg": round(float(conf_fold.q_gg), 4),
+                    "Fixed_q_d": round(float(conf_fold.q_d), 4),
+                    "CQR_Add_q_gg": round(float(cqr_add_fold.q_gg), 4),
+                    "CQR_Add_q_d": round(float(cqr_add_fold.q_d), 4),
+                    "CQR_Scaled_q_gg": round(float(cqr_sc_fold.q_gg), 4),
+                    "CQR_Scaled_q_d": round(float(cqr_sc_fold.q_d), 4),
+                })
+
+            fold_cal_df = pd.DataFrame(uq_fold_cal_records)
+            preds["uq_split_roles"] = pd.DataFrame(uq_split_role_records)
+            preds["uq_fold_calibration"] = fold_cal_df
+
+            conformal.q_gg = float(fold_cal_df["Fixed_q_gg"].median())
+            conformal.q_d = float(fold_cal_df["Fixed_q_d"].median())
+            cqr_add_summary = CQRPredictor(alpha=0.05, mode="additive")
+            cqr_add_summary.q_gg = float(fold_cal_df["CQR_Add_q_gg"].median())
+            cqr_add_summary.q_d = float(fold_cal_df["CQR_Add_q_d"].median())
+            cqr_sc_summary = CQRPredictor(alpha=0.05, mode="scaled")
+            cqr_sc_summary.q_gg = float(fold_cal_df["CQR_Scaled_q_gg"].median())
+            cqr_sc_summary.q_d = float(fold_cal_df["CQR_Scaled_q_d"].median())
+            preds["uq_objects"] = {
+                "fixed": conformal,
+                "cqr_additive": cqr_add_summary,
+                "cqr_scaled": cqr_sc_summary,
+                "is_disjoint_median_summary": True,
+            }
+
+            cov_gg = np.mean((y_gg >= preds["ensemble"]["cqr_gg_ci_lower"]) & (y_gg <= preds["ensemble"]["cqr_gg_ci_upper"])) * 100.0
+            cov_d = np.mean((y_d[d_meas_mask] >= preds["ensemble"]["cqr_d_ci_lower"][d_meas_mask]) & (y_d[d_meas_mask] <= preds["ensemble"]["cqr_d_ci_upper"][d_meas_mask])) * 100.0
+            logger.info(f"Disjoint Train/Cal/Test CQR (Scaled) 95% Coverage: G/Gmax = {cov_gg:.2f}%, D = {cov_d:.2f}%")
+
+            # Diagnostic Only: Legacy Pooled-OOF Calibration Check (Non-Disjoint Cal/Eval)
+            diag_conformal = ConformalPredictor(alpha=0.05)
+            diag_conformal.calibrate(
+                y_gg_true=y_gg, y_gg_pred=preds["ensemble"]["gg"],
+                y_d_true=y_d[d_meas_mask], y_d_pred=preds["ensemble"]["d"][d_meas_mask]
+            )
+            diag_ci_fixed = diag_conformal.predict_intervals(preds["ensemble"]["gg"], preds["ensemble"]["d"])
+
+            diag_cqr_add = CQRPredictor(alpha=0.05, mode="additive")
+            diag_cqr_add.calibrate(
                 y_gg_true=y_gg, gg_q_low=oof_q_gg_lo, gg_q_high=oof_q_gg_hi,
                 y_d_true=y_d[d_meas_mask], d_q_low=oof_q_d_lo[d_meas_mask], d_q_high=oof_q_d_hi[d_meas_mask]
             )
-            ci_cqr_add = cqr_add.predict_intervals(
+            diag_ci_add = diag_cqr_add.predict_intervals(
                 oof_q_gg_lo, oof_q_gg_hi, oof_q_d_lo, oof_q_d_hi,
                 strains=strains, specimen_ids=spec_ids, apply_isotonic=True
             )
-            preds["ensemble"]["cqr_add_gg_ci_lower"] = ci_cqr_add["gg_ci_lower"]
-            preds["ensemble"]["cqr_add_gg_ci_upper"] = ci_cqr_add["gg_ci_upper"]
-            preds["ensemble"]["cqr_add_d_ci_lower"] = ci_cqr_add["d_ci_lower"]
-            preds["ensemble"]["cqr_add_d_ci_upper"] = ci_cqr_add["d_ci_upper"]
 
-            cqr_sc = CQRPredictor(alpha=0.05, mode="scaled")
-            cqr_sc.calibrate(
+            diag_cqr_sc = CQRPredictor(alpha=0.05, mode="scaled")
+            diag_cqr_sc.calibrate(
                 y_gg_true=y_gg, gg_q_low=oof_q_gg_lo, gg_q_high=oof_q_gg_hi,
                 y_d_true=y_d[d_meas_mask], d_q_low=oof_q_d_lo[d_meas_mask], d_q_high=oof_q_d_hi[d_meas_mask]
             )
-            ci_cqr_sc = cqr_sc.predict_intervals(
+            diag_ci_sc = diag_cqr_sc.predict_intervals(
                 oof_q_gg_lo, oof_q_gg_hi, oof_q_d_lo, oof_q_d_hi,
                 strains=strains, specimen_ids=spec_ids, apply_isotonic=True
             )
-            preds["ensemble"]["cqr_gg_ci_lower"] = ci_cqr_sc["gg_ci_lower"]
-            preds["ensemble"]["cqr_gg_ci_upper"] = ci_cqr_sc["gg_ci_upper"]
-            preds["ensemble"]["cqr_d_ci_lower"] = ci_cqr_sc["d_ci_lower"]
-            preds["ensemble"]["cqr_d_ci_upper"] = ci_cqr_sc["d_ci_upper"]
-
-            # Primary ensemble CI points to Scaled CQR (strain-adaptive trumpet intervals)
-            preds["ensemble"]["gg_ci_lower"] = ci_cqr_sc["gg_ci_lower"]
-            preds["ensemble"]["gg_ci_upper"] = ci_cqr_sc["gg_ci_upper"]
-            preds["ensemble"]["d_ci_lower"] = ci_cqr_sc["d_ci_lower"]
-            preds["ensemble"]["d_ci_upper"] = ci_cqr_sc["d_ci_upper"]
-            preds["uq_objects"] = {"fixed": conformal, "cqr_additive": cqr_add, "cqr_scaled": cqr_sc}
-
-            cov_gg = np.mean((y_gg >= ci_cqr_sc["gg_ci_lower"]) & (y_gg <= ci_cqr_sc["gg_ci_upper"])) * 100.0
-            cov_d = np.mean((y_d[d_meas_mask] >= ci_cqr_sc["d_ci_lower"][d_meas_mask]) & (y_d[d_meas_mask] <= ci_cqr_sc["d_ci_upper"][d_meas_mask])) * 100.0
-            logger.info(f"CQR (Scaled) 95% Coverage: G/Gmax = {cov_gg:.2f}%, D = {cov_d:.2f}%")
+            preds["uq_diagnostic_pooled_oof"] = {
+                "is_diagnostic_only": True,
+                "fixed": diag_conformal,
+                "cqr_additive": diag_cqr_add,
+                "cqr_scaled": diag_cqr_sc,
+                "fixed_gg_ci_lower": diag_ci_fixed["gg_ci_lower"],
+                "fixed_gg_ci_upper": diag_ci_fixed["gg_ci_upper"],
+                "fixed_d_ci_lower": diag_ci_fixed["d_ci_lower"],
+                "fixed_d_ci_upper": diag_ci_fixed["d_ci_upper"],
+                "cqr_add_gg_ci_lower": diag_ci_add["gg_ci_lower"],
+                "cqr_add_gg_ci_upper": diag_ci_add["gg_ci_upper"],
+                "cqr_add_d_ci_lower": diag_ci_add["d_ci_lower"],
+                "cqr_add_d_ci_upper": diag_ci_add["d_ci_upper"],
+                "cqr_gg_ci_lower": diag_ci_sc["gg_ci_lower"],
+                "cqr_gg_ci_upper": diag_ci_sc["gg_ci_upper"],
+                "cqr_d_ci_lower": diag_ci_sc["d_ci_lower"],
+                "cqr_d_ci_upper": diag_ci_sc["d_ci_upper"],
+            }
         else:
+            conformal.calibrate(
+                y_gg_true=y_gg,
+                y_gg_pred=preds["ensemble"]["gg"],
+                y_d_true=y_d[d_meas_mask],
+                y_d_pred=preds["ensemble"]["d"][d_meas_mask]
+            )
+            ci_fixed = conformal.predict_intervals(preds["ensemble"]["gg"], preds["ensemble"]["d"])
+            preds["ensemble"]["fixed_gg_ci_lower"] = ci_fixed["gg_ci_lower"]
+            preds["ensemble"]["fixed_gg_ci_upper"] = ci_fixed["gg_ci_upper"]
+            preds["ensemble"]["fixed_d_ci_lower"] = ci_fixed["d_ci_lower"]
+            preds["ensemble"]["fixed_d_ci_upper"] = ci_fixed["d_ci_upper"]
             preds["ensemble"]["gg_ci_lower"] = ci_fixed["gg_ci_lower"]
             preds["ensemble"]["gg_ci_upper"] = ci_fixed["gg_ci_upper"]
             preds["ensemble"]["d_ci_lower"] = ci_fixed["d_ci_lower"]
@@ -539,7 +749,7 @@ def export_plots(
             ax.set_ylabel("Anchored $G$ [MPa]", fontsize=11)
         ax.legend(loc="upper left", fontsize=8.5)
 
-    plt.suptitle("Field $V_s$ / Bender-Element Anchored Modulus $G = (G/G_{\\max}) \\times G_{\\max}$ Parity", fontsize=13, y=1.02)
+    plt.suptitle("Lab-$G_{\\max}$-Conditioned Anchored Modulus $G_{\\mathrm{anc}} = (G/G_{\\max}) \\times G_{\\max,\\mathrm{lab}}$ Parity", fontsize=13, y=1.02)
     plt.tight_layout()
     ga_parity_path = os.path.join(output_dir, "parity_plot_G_anchored.png")
     plt.savefig(ga_parity_path, dpi=300, bbox_inches="tight")
@@ -1093,58 +1303,45 @@ def _check_bounds_monotonicity_violation_rate(
     return float(100.0 * viol / len(specs))
 
 
-def export_uq_comparison(
+def _compute_uq_table_rows(
     df: pd.DataFrame,
-    preds: Dict[str, Dict[str, np.ndarray]],
-    output_dir: str = "results",
-    alpha: float = 0.05
-) -> pd.DataFrame:
-    """
-    Compare Fixed Conformal vs. Heteroscedastic Conformalized Quantile Regression (CQR)
-    globally and across 3 strain regimes using Empirical Coverage (%), MPIW, and Winkler Score.
-    Exports results/uq_comparison.csv and results/uq_comparison.md.
-    """
-    if "ensemble" not in preds:
-        return pd.DataFrame()
-
-    ens = preds["ensemble"]
+    source_dict: Dict[str, np.ndarray],
+    alpha: float,
+    protocol_label: str,
+) -> List[Dict]:
     strains = df["Shear_Strain_pct"].values
     y_gg = df["G_Gmax"].values
     y_d = df["Damping_Ratio_pct"].values
     d_meas_mask = df["D_is_measured"].values.astype(bool) if "D_is_measured" in df.columns else np.ones(len(df), dtype=bool)
-
     methods = [
         ("Fixed Conformal", "fixed_gg_ci_lower", "fixed_gg_ci_upper", "fixed_d_ci_lower", "fixed_d_ci_upper"),
         ("CQR (Additive)", "cqr_add_gg_ci_lower", "cqr_add_gg_ci_upper", "cqr_add_d_ci_lower", "cqr_add_d_ci_upper"),
         ("CQR (Scaled)", "cqr_gg_ci_lower", "cqr_gg_ci_upper", "cqr_d_ci_lower", "cqr_d_ci_upper"),
     ]
-
     records: List[Dict] = []
     for method_name, gg_lo_k, gg_hi_k, d_lo_k, d_hi_k in methods:
-        if gg_lo_k not in ens or not np.any(ens[gg_hi_k] > 0):
+        if gg_lo_k not in source_dict or not np.any(source_dict[gg_hi_k] > 0):
             continue
-
-        gg_lo, gg_hi = ens[gg_lo_k], ens[gg_hi_k]
-        d_lo, d_hi = ens[d_lo_k], ens[d_hi_k]
+        gg_lo, gg_hi = source_dict[gg_lo_k], source_dict[gg_hi_k]
+        d_lo, d_hi = source_dict[d_lo_k], source_dict[d_hi_k]
         gg_viol = _check_bounds_monotonicity_violation_rate(df, gg_lo, gg_hi, direction="decreasing")
         d_viol = _check_bounds_monotonicity_violation_rate(df, d_lo, d_hi, direction="increasing")
 
         for regime_label, mask_fn in STRAIN_REGIMES:
             r_mask = mask_fn(strains)
-            # G/Gmax across all points in regime
             m_gg = compute_uq_metrics(y_gg[r_mask], gg_lo[r_mask], gg_hi[r_mask], alpha=alpha)
             records.append({
                 "Target": "G/Gmax",
                 "Regime": regime_label,
                 "N_Points": int(np.sum(r_mask)),
                 "Method": method_name,
+                "UQ_Protocol": protocol_label,
                 "Empirical_Coverage_pct": round(m_gg["coverage_pct"], 2),
                 "MPIW": round(m_gg["mpiw"], 4),
                 "Winkler_Score": round(m_gg["winkler_score"], 4),
                 "Bounds_Violation_Rate_pct": round(gg_viol, 2),
             })
 
-            # Damping strictly on measured points in regime
             r_d_mask = r_mask & d_meas_mask
             m_d = compute_uq_metrics(y_d[r_d_mask], d_lo[r_d_mask], d_hi[r_d_mask], alpha=alpha)
             records.append({
@@ -1152,11 +1349,36 @@ def export_uq_comparison(
                 "Regime": regime_label,
                 "N_Points": int(np.sum(r_d_mask)),
                 "Method": method_name,
+                "UQ_Protocol": protocol_label,
                 "Empirical_Coverage_pct": round(m_d["coverage_pct"], 2),
                 "MPIW": round(m_d["mpiw"], 4),
                 "Winkler_Score": round(m_d["winkler_score"], 4),
                 "Bounds_Violation_Rate_pct": round(d_viol, 2),
             })
+    return records
+
+
+def export_uq_comparison(
+    df: pd.DataFrame,
+    preds: Dict[str, Dict[str, np.ndarray]],
+    output_dir: str = "results",
+    alpha: float = 0.05
+) -> pd.DataFrame:
+    """
+    Compare Fixed Conformal vs. Heteroscedastic CQR under strict disjoint
+    Train/Calibration/Test splits (and export the legacy pooled-OOF check
+    separately as diagnostic-only).
+    Exports results/uq_comparison.csv, results/uq_comparison.md, and
+    when available: results/uq_split_roles.csv, results/uq_fold_calibration.csv,
+    and results/uq_pooled_oof_diagnostic.csv.
+    """
+    if "ensemble" not in preds:
+        return pd.DataFrame()
+
+    ens = preds["ensemble"]
+    has_disjoint = "uq_split_roles" in preds
+    protocol_label = "Disjoint Train/Cal/Test (Held-Out Fold Eval)" if has_disjoint else "Conformal Evaluation"
+    records = _compute_uq_table_rows(df, ens, alpha=alpha, protocol_label=protocol_label)
 
     uq_df = pd.DataFrame(records)
     os.makedirs(output_dir, exist_ok=True)
@@ -1164,10 +1386,41 @@ def export_uq_comparison(
     uq_df.to_csv(csv_path, index=False)
     logger.info(f"Saved UQ comparison CSV to: {csv_path}")
 
+    if "uq_split_roles" in preds and isinstance(preds["uq_split_roles"], pd.DataFrame):
+        roles_path = os.path.join(output_dir, "uq_split_roles.csv")
+        preds["uq_split_roles"].to_csv(roles_path, index=False)
+        logger.info(f"Saved UQ split roles CSV to: {roles_path}")
+
+    if "uq_fold_calibration" in preds and isinstance(preds["uq_fold_calibration"], pd.DataFrame):
+        fold_cal_path = os.path.join(output_dir, "uq_fold_calibration.csv")
+        preds["uq_fold_calibration"].to_csv(fold_cal_path, index=False)
+        logger.info(f"Saved per-fold UQ calibration quantiles CSV to: {fold_cal_path}")
+
+    diag_df = pd.DataFrame()
+    if "uq_diagnostic_pooled_oof" in preds:
+        diag_records = _compute_uq_table_rows(
+            df, preds["uq_diagnostic_pooled_oof"], alpha=alpha,
+            protocol_label="DIAGNOSTIC_ONLY_Pooled_OOF_NonDisjoint"
+        )
+        diag_df = pd.DataFrame(diag_records)
+        diag_csv = os.path.join(output_dir, "uq_pooled_oof_diagnostic.csv")
+        diag_df.to_csv(diag_csv, index=False)
+        logger.info(f"Saved diagnostic pooled-OOF UQ CSV to: {diag_csv}")
+
     md_path = os.path.join(output_dir, "uq_comparison.md")
     with open(md_path, "w", encoding="utf-8") as f:
         f.write("# Uncertainty Quantification Comparison: Fixed Conformal vs. Heteroscedastic CQR\n\n")
-        f.write("Evaluated at nominal $1 - \\alpha = 95\\%$ coverage across the exact 5-Fold `GroupKFold` (`Specimen_ID`-grouped) splits. Lower/upper CQR bounds use specimen-wise isotonic projection (`anchor_at_zero=False` on $G/G_{\\max}$). Damping $D$ metrics are evaluated strictly on `D_is_measured == True`.\n\n")
+        if has_disjoint:
+            roles_df = preds["uq_split_roles"]
+            n_folds = int(roles_df["Fold"].nunique())
+            n_uq = int(roles_df["UQ_Group_ID"].nunique())
+            f.write(
+                f"Evaluated at nominal $1 - \\alpha = 95\\%$ coverage using **strict 3-way disjoint Train / Calibration / Held-out Test splits** "
+                f"across {n_folds} outer folds ({n_uq} disjoint UQ groups; zero `UQ_Group_ID` overlap between base/quantile training, conformal calibration, and test evaluation in every fold). "
+                f"Lower/upper CQR bounds use specimen-wise isotonic projection (`anchor_at_zero=False` on $G/G_{{\\max}}$). Damping $D$ metrics are evaluated strictly on `D_is_measured == True`.\n\n"
+            )
+        else:
+            f.write("Evaluated at nominal $1 - \\alpha = 95\\%$ coverage. Lower/upper CQR bounds use specimen-wise isotonic projection. Damping $D$ metrics are evaluated strictly on `D_is_measured == True`.\n\n")
 
         for target_name in ["G/Gmax", "Damping D [%]"]:
             f.write(f"## Target: {target_name}\n\n")
@@ -1181,6 +1434,38 @@ def export_uq_comparison(
                     f"{row['Winkler_Score']:.4f} | {row['Bounds_Violation_Rate_pct']:.2f}% |\n"
                 )
             f.write("\n")
+
+        if "uq_fold_calibration" in preds and isinstance(preds["uq_fold_calibration"], pd.DataFrame):
+            f.write("## Per-Fold Disjoint Calibration Quantiles\n\n")
+            fc = preds["uq_fold_calibration"]
+            f.write("| Fold | $N_{\\mathrm{Train}}$ | $N_{\\mathrm{Cal}}$ | $N_{\\mathrm{Test}}$ | Fixed $\\Delta(G/G_{\\max})$ | Fixed $\\Delta D$ [%] | CQR Scaled $q_{G/G_{\\max}}$ | CQR Scaled $q_D$ |\n")
+            f.write("| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |\n")
+            for _, r in fc.iterrows():
+                f.write(
+                    f"| {int(r['Fold'])} | {int(r['N_Train_Points'])} | {int(r['N_Cal_Points'])} | {int(r['N_Test_Points'])} | "
+                    f"{r['Fixed_q_gg']:.4f} | {r['Fixed_q_d']:.2f} | {r['CQR_Scaled_q_gg']:.4f} | {r['CQR_Scaled_q_d']:.4f} |\n"
+                )
+            f.write("\n")
+
+        if len(diag_df) > 0:
+            f.write("## Diagnostic Only: Pooled-OOF Calibration Check (Non-Disjoint)\n\n")
+            f.write(
+                "> **Diagnostic Notice:** The table below reproduces the legacy single-set pooled-OOF calibration check "
+                "(calibrating conformal quantiles on the pooled OOF vector and scoring the same OOF predictions). "
+                "Because calibration and test sets are not disjoint, these numbers are **non-disjoint in-sample diagnostics only** "
+                "and must not be cited as held-out coverage estimates.\n\n"
+            )
+            for target_name in ["G/Gmax", "Damping D [%]"]:
+                f.write(f"### Diagnostic Pooled-OOF: {target_name}\n\n")
+                f.write("| Strain Regime | $N$ | Method | Empirical Coverage [%] | MPIW | Winkler Score |\n")
+                f.write("| --- | :---: | --- | :---: | :---: | :---: |\n")
+                sub_d = diag_df[diag_df["Target"] == target_name]
+                for _, row in sub_d.iterrows():
+                    f.write(
+                        f"| {row['Regime']} | {row['N_Points']} | {row['Method']} | "
+                        f"{row['Empirical_Coverage_pct']:.2f}% | {row['MPIW']:.4f} | {row['Winkler_Score']:.4f} |\n"
+                    )
+                f.write("\n")
 
     logger.info(f"Saved UQ comparison Markdown to: {md_path}")
     return uq_df
@@ -1258,7 +1543,7 @@ def export_strain_regime_metrics(
     with open(md_path, "w", encoding="utf-8") as f:
         f.write("# Strain-Regime Performance Breakdown & Coupled $G \\to D$ Ablation\n\n")
         f.write("Evaluated across Small ($\\gamma < 10^{-3}\\%$), Medium ($10^{-3}\\% \\le \\gamma < 10^{-2}\\%$), and Large ($\\gamma \\ge 10^{-2}\\%$) cyclic shear strain regimes under 5-Fold `GroupKFold` (`Specimen_ID`-grouped). Material damping ($D$) metrics strictly use measured experimental points (`D_is_measured == True`).\n\n")
-        f.write("> **Note on Small-Strain $G/G_{\\max}$ $R^2$:** In the elastic plateau ($\\gamma < 10^{-3}\\%$), true $G/G_{\\max}$ values cluster tightly near $1.0$ ($\\mathrm{std} = 0.0043$), causing variance-normalized $R^2$ to appear low/negative despite near-zero MAE ($\\sim 0.002$) and $100\\%$ $a_{20}$-index accuracy; anchored modulus $G_{\\mathrm{anchored}}$ preserves true modulus variance across specimens.\n\n")
+        f.write("> **Note on Small-Strain $G/G_{\\max}$ $R^2$:** In the elastic plateau ($\\gamma < 10^{-3}\\%$), true $G/G_{\\max}$ values cluster tightly near $1.0$ ($\\mathrm{std} = 0.0043$), causing variance-normalized $R^2$ to appear low/negative despite near-zero MAE ($\\sim 0.002$) and $100\\%$ $a_{20}$-index accuracy; lab-$G_{\\max}$-conditioned anchored modulus $G_{\\mathrm{anchored}} = (G/G_{\\max})_{\\mathrm{pred}} \\times G_{\\max,\\mathrm{lab}}$ preserves modulus variance across specimens under known $G_{\\max,\\mathrm{lab}}$.\n\n")
 
         for regime_name, _ in regimes:
             sub = regime_df[regime_df["Regime"] == regime_name]
@@ -1533,6 +1818,118 @@ def run_loso_evaluation(
     return combined
 
 
+def run_gmax_anchoring_sensitivity(
+    df: pd.DataFrame,
+    pred_gg_vrc: np.ndarray,
+    pred_gg_dar: np.ndarray,
+    output_dir: str = "results",
+    perturbations: Tuple[float, ...] = (0.0, 0.05, 0.10, 0.20, 0.30),
+    n_mc: int = 30,
+    random_seed: int = 42,
+) -> pd.DataFrame:
+    """
+    Quantify degradation in anchored shear modulus G_anc = (G/Gmax)_pred * Gmax_anchor
+    under synthetic specimen-level Gmax / in-situ Vs estimation error (FAR-14).
+
+    When perturbation sigma = 0%, predictions use the exact laboratory Gmax
+    ('Exact Lab Gmax (Conditioned Baseline)'), which is NOT equivalent to
+    independent field Vs / density validation.
+    """
+    y_g = df["Shear_Modulus_MPa"].values
+    gmax_lab = df["Gmax_MPa"].values
+    spec_ids = df["Specimen_ID"].values
+    unique_specs = np.unique(spec_ids)
+    n_specs = len(unique_specs)
+    spec_inv = np.searchsorted(unique_specs, spec_ids)
+
+    models = [
+        ("Exact Darendeli (2001)", np.asarray(pred_gg_dar, dtype=float)),
+        ("Physics-Constrained Ensemble", np.asarray(pred_gg_vrc, dtype=float)),
+    ]
+
+    records: List[Dict] = []
+    for model_label, gg_pred in models:
+        for pert in perturbations:
+            pert_f = float(pert)
+            eq_vs_pct = round(pert_f * 50.0, 2)  # dGmax/Gmax ~ 2 * dVs/Vs
+            if pert_f <= 0.0:
+                g_anc = gg_pred * gmax_lab
+                r2_val, mae_val = evaluate_predictions(y_g, g_anc)
+                rmse_val = float(np.sqrt(mean_squared_error(y_g, g_anc)))
+                a20_val = compute_a20_index(y_g, g_anc)
+                records.append({
+                    "Model": model_label,
+                    "Gmax_Perturbation_Std_pct": 0.0,
+                    "Equivalent_Vs_Error_pct": 0.0,
+                    "Anchoring_Condition": "Exact Lab Gmax (Conditioned Baseline)",
+                    "N_Points": int(len(df)),
+                    "N_Specimens": int(n_specs),
+                    "N_MC": 1,
+                    "G_Anchored_R2": round(r2_val, 4),
+                    "G_Anchored_R2_Std": 0.0,
+                    "G_Anchored_MAE_MPa": round(mae_val, 4),
+                    "G_Anchored_MAE_Std_MPa": 0.0,
+                    "G_Anchored_RMSE_MPa": round(rmse_val, 4),
+                    "G_Anchored_a20": round(a20_val, 4),
+                })
+            else:
+                rng = np.random.RandomState(random_seed + int(round(pert_f * 1000)))
+                r2_list, mae_list, rmse_list, a20_list = [], [], [], []
+                for _ in range(int(n_mc)):
+                    # Log-normal / clipped multiplicative specimen-wise Gmax noise
+                    scales = np.clip(1.0 + rng.normal(0.0, pert_f, size=n_specs), 0.1, 3.0)
+                    row_scales = scales[spec_inv]
+                    g_anc_mc = gg_pred * (gmax_lab * row_scales)
+                    r2_mc, mae_mc = evaluate_predictions(y_g, g_anc_mc)
+                    r2_list.append(r2_mc)
+                    mae_list.append(mae_mc)
+                    rmse_list.append(float(np.sqrt(mean_squared_error(y_g, g_anc_mc))))
+                    a20_list.append(compute_a20_index(y_g, g_anc_mc))
+                records.append({
+                    "Model": model_label,
+                    "Gmax_Perturbation_Std_pct": round(pert_f * 100.0, 2),
+                    "Equivalent_Vs_Error_pct": eq_vs_pct,
+                    "Anchoring_Condition": f"Lab Gmax + {pert_f * 100.0:.0f}% Uncertainty (~{eq_vs_pct:.1f}% Vs)",
+                    "N_Points": int(len(df)),
+                    "N_Specimens": int(n_specs),
+                    "N_MC": int(n_mc),
+                    "G_Anchored_R2": round(float(np.mean(r2_list)), 4),
+                    "G_Anchored_R2_Std": round(float(np.std(r2_list)), 4),
+                    "G_Anchored_MAE_MPa": round(float(np.mean(mae_list)), 4),
+                    "G_Anchored_MAE_Std_MPa": round(float(np.std(mae_list)), 4),
+                    "G_Anchored_RMSE_MPa": round(float(np.mean(rmse_list)), 4),
+                    "G_Anchored_a20": round(float(np.mean(a20_list)), 4),
+                })
+
+    sens_df = pd.DataFrame(records)
+    if output_dir:
+        os.makedirs(output_dir, exist_ok=True)
+        csv_path = os.path.join(output_dir, "gmax_anchoring_sensitivity.csv")
+        sens_df.to_csv(csv_path, index=False)
+        logger.info(f"Saved Gmax anchoring sensitivity CSV to: {csv_path}")
+
+        md_path = os.path.join(output_dir, "gmax_anchoring_sensitivity.md")
+        with open(md_path, "w", encoding="utf-8") as f:
+            f.write("# Lab-$G_{\\max}$ Anchoring Conditioning & Sensitivity to Field $V_s$ Estimation Error\n\n")
+            f.write(
+                "> **Methodological Clarification:** All zero-perturbation `G_Anchored` metrics are conditioned on the exact **laboratory-measured $G_{\\max}$** "
+                "of each RC test specimen (not independent field $V_s$ / borehole in-situ density measurements). "
+                "Because $G_{\\max} = \\rho V_s^2$, a field $V_s$ error $\\Delta V_s / V_s$ propagates approximately as $\\Delta G_{\\max} / G_{\\max} \\approx 2\\,\\Delta V_s / V_s$.\n\n"
+            )
+            f.write("| Model | Anchoring Condition | $\\sigma(G_{\\max})$ [%] | Equiv. $\\sigma(V_s)$ [%] | $G_{\\mathrm{anc}}$ $R^2$ | $G_{\\mathrm{anc}}$ MAE [MPa] | $G_{\\mathrm{anc}}$ RMSE [MPa] | $G_{\\mathrm{anc}}$ $a_{20}$ |\n")
+            f.write("| --- | --- | :---: | :---: | :---: | :---: | :---: | :---: |\n")
+            for _, r in sens_df.iterrows():
+                f.write(
+                    f"| {r['Model']} | {r['Anchoring_Condition']} | {r['Gmax_Perturbation_Std_pct']:.1f}% | "
+                    f"{r['Equivalent_Vs_Error_pct']:.1f}% | {r['G_Anchored_R2']:.4f} | {r['G_Anchored_MAE_MPa']:.2f} | "
+                    f"{r['G_Anchored_RMSE_MPa']:.2f} | {r['G_Anchored_a20']:.4f} |\n"
+                )
+            f.write("\n")
+        logger.info(f"Saved Gmax anchoring sensitivity Markdown to: {md_path}")
+
+    return sens_df
+
+
 def main():
     parser = argparse.ArgumentParser(description="Evaluate Physics-Guided Normalized Surrogate RC Modeling (Solution 1).")
     parser.add_argument("--data-path", type=str, default="data/external/italian_clays_cleaned.csv",
@@ -1575,8 +1972,17 @@ def main():
         logger.info("Ablation study complete (--ablation-only specified).")
         return
 
-    # 2. Run Full Surrogate Cross-Validation (with classical baselines + CQR)
-    metrics_df, preds, conformal = run_cross_validation(df, n_splits=n_splits)
+    # 2. Run Full Surrogate Cross-Validation (with classical baselines + disjoint CQR)
+    uq_sites = None
+    raw_archive_path = "data/external/Italian_Clays_Archive.xlsx"
+    if args.custom_data is None and os.path.exists(raw_archive_path):
+        site_meta = load_specimen_site_metadata(raw_archive_path)
+        merged_sites = df[["Specimen_ID"]].merge(site_meta, on="Specimen_ID", how="left")["Site"]
+        if merged_sites.notna().sum() == len(df):
+            uq_sites = merged_sites.values
+            logger.info(f"Isolating UQ splits by {len(np.unique(uq_sites))} geological sites from {raw_archive_path}.")
+
+    metrics_df, preds, conformal = run_cross_validation(df, n_splits=n_splits, uq_groups=uq_sites)
 
     print("\n" + "=" * 105)
     print("        VIRTUAL-RC GROUP-KFOLD NORMALIZED SURROGATE SUMMARY (SOLUTION 1)        ")
@@ -1617,6 +2023,14 @@ def main():
     if not args.skip_loso and args.custom_data is None:
         loso_df = run_loso_evaluation(df, output_dir=args.output_dir, specimen_metrics_df=metrics_df)
 
+    # 5b. Lab-Gmax Anchoring Sensitivity Analysis (FAR-14)
+    sens_df = run_gmax_anchoring_sensitivity(
+        df,
+        pred_gg_vrc=preds["ensemble"]["gg"],
+        pred_gg_dar=preds["baseline"]["gg"],
+        output_dir=args.output_dir,
+    )
+
     cqr_sc_obj = preds.get("uq_objects", {}).get("cqr_scaled", None)
     summary_md = os.path.join(args.output_dir, "metrics_summary.md")
     with open(summary_md, "w", encoding="utf-8") as f:
@@ -1624,16 +2038,21 @@ def main():
         f.write(f"- **Evaluated Dataset**: `{target_data_path}`\n")
         f.write(f"- **Total Measurement Points**: {len(df)}\n")
         f.write(f"- **Specimens Count**: {n_specimens}\n")
-        f.write(f"- **GroupKFold Splits**: {n_splits} (Grouped strictly by `Specimen_ID`)\n")
-        f.write(f"- **Fixed Conformal 95% Quantiles**: $\\Delta(G/G_{{\\max}}) = {conformal.q_gg:.4f}$, $\\Delta D = {conformal.q_d:.2f}\\%$\n")
+        f.write(f"- **GroupKFold Splits**: {n_splits} (Point evaluation grouped by `Specimen_ID`; UQ Train/Cal/Test strictly isolated by {'geological `Site`' if uq_sites is not None else '`Specimen_ID`'})\n")
+        f.write(f"- **Median Disjoint Fixed Conformal 95% Quantiles**: $\\Delta(G/G_{{\\max}}) = {conformal.q_gg:.4f}$, $\\Delta D = {conformal.q_d:.2f}\\%$\n")
         if cqr_sc_obj is not None:
-            f.write(f"- **CQR (Scaled) 95% Calibration Factors**: $q_{{G/G_{{\\max}}}} = {cqr_sc_obj.q_gg:.4f}$, $q_D = {cqr_sc_obj.q_d:.4f}$\n")
+            f.write(f"- **Median Disjoint CQR (Scaled) 95% Calibration Factors**: $q_{{G/G_{{\\max}}}} = {cqr_sc_obj.q_gg:.4f}$, $q_D = {cqr_sc_obj.q_d:.4f}$\n")
+        f.write("- **Lab-$G_{\\max}$ Anchoring Note**: `G_Anchored` metrics condition on laboratory-measured $G_{\\max}$ (no independent field $V_s$ / density measurements were evaluated); see `results/gmax_anchoring_sensitivity.md` for propagation of hypothetical $V_s$ / $G_{\\max}$ anchoring error.\n")
         f.write("\n### Specimen-Grouped 5-Fold Cross-Validation Performance\n\n")
         f.write("| " + " | ".join(metrics_df.columns) + " |\n")
         f.write("| " + " | ".join(["---"] * len(metrics_df.columns)) + " |\n")
         for _, row in metrics_df.iterrows():
             f.write("| " + " | ".join(str(val) for val in row.values) + " |\n")
         f.write("\n")
+
+        if len(uq_df) > 0:
+            f.write("### Uncertainty Quantification (Strict Disjoint Train/Cal/Test Splits)\n\n")
+            f.write("See `results/uq_comparison.md` and `results/uq_split_roles.csv`. Legacy pooled-OOF calibration results are quarantined separately in `results/uq_pooled_oof_diagnostic.csv` as **Diagnostic Only (Non-Disjoint)**.\n\n")
 
         if len(loso_df) > 0:
             loso_only = loso_df[loso_df["CV_Protocol"].str.startswith("LOSO")]
@@ -1643,6 +2062,18 @@ def main():
             f.write("| " + " | ".join(["---"] * len(loso_only.columns)) + " |\n")
             for _, row in loso_only.iterrows():
                 f.write("| " + " | ".join(str(val) for val in row.values) + " |\n")
+            f.write("\n")
+
+        if len(sens_df) > 0:
+            vrc_sens = sens_df[sens_df["Model"] == "Physics-Constrained Ensemble"]
+            f.write("### Lab-$G_{\\max}$ Anchoring Conditioning Sensitivity Summary\n\n")
+            f.write("| Anchoring Condition | $\\sigma(G_{\\max})$ [%] | Equiv. $\\sigma(V_s)$ [%] | $G_{\\mathrm{anc}}$ $R^2$ | $G_{\\mathrm{anc}}$ MAE [MPa] |\n")
+            f.write("| --- | :---: | :---: | :---: | :---: |\n")
+            for _, sr in vrc_sens.iterrows():
+                f.write(
+                    f"| {sr['Anchoring_Condition']} | {sr['Gmax_Perturbation_Std_pct']:.1f}% | "
+                    f"{sr['Equivalent_Vs_Error_pct']:.1f}% | {sr['G_Anchored_R2']:.4f} | {sr['G_Anchored_MAE_MPa']:.2f} |\n"
+                )
             f.write("\n")
 
     logger.info(f"Saved metrics Markdown to: {summary_md}")

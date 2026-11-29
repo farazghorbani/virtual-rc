@@ -1,0 +1,454 @@
+Fold,Split_Role,Group_ID,UQ_Group_ID,Specimen_ID,N_Points,N_D_Measured
+1,train,SPEC_007,Fiume Panaro (MO),SPEC_007,13,12
+1,train,SPEC_008,Fiume Panaro (MO),SPEC_008,21,21
+1,train,SPEC_009,Fiume Secchia (MO),SPEC_009,20,20
+1,train,SPEC_010,Fiume Olona (LO),SPEC_010,24,23
+1,train,SPEC_031,Provaglio-Spinella (BS),SPEC_031,13,13
+1,train,SPEC_032,Provaglio-Spinella (BS),SPEC_032,14,14
+1,train,SPEC_033,Provaglio-Berlucchi (BS),SPEC_033,16,16
+1,train,SPEC_034,Provaglio-Berlucchi (BS),SPEC_034,15,14
+1,train,SPEC_041,Misano Adriatico (RN),SPEC_041,18,17
+1,train,SPEC_042,Misano Adriatico (RN),SPEC_042,19,18
+1,train,SPEC_043,Misano Adriatico (RN),SPEC_043,21,20
+1,train,SPEC_049,Villa Salviati (FI),SPEC_049,20,19
+1,train,SPEC_050,Villa Salviati (FI),SPEC_050,20,19
+1,train,SPEC_051,Tempera (AQ),SPEC_051,23,23
+1,train,SPEC_052,Roio Piano (AQ),SPEC_052,18,18
+1,train,SPEC_053,Passo Varano (AN),SPEC_053,16,15
+1,train,SPEC_054,Passo Varano (AN),SPEC_054,17,16
+1,train,SPEC_068,Sant'Eusanio (AQ),SPEC_068,18,17
+1,train,SPEC_072,San Clemente-Castiglione a Casauria (PE),SPEC_072,20,19
+1,train,SPEC_073,San Gimignano (SI),SPEC_073,16,15
+1,train,SPEC_074,San Gimignano (SI),SPEC_074,19,18
+1,train,SPEC_075,San Gimignano (SI),SPEC_075,19,18
+1,train,SPEC_076,Mirabello (FE),SPEC_076,16,15
+1,train,SPEC_077,Mirabello (FE),SPEC_077,15,14
+1,train,SPEC_078,Mirabello (FE),SPEC_078,16,15
+1,train,SPEC_079,Mirabello (FE),SPEC_079,17,16
+1,train,SPEC_080,Mirabello (FE),SPEC_080,18,17
+1,train,SPEC_081,San Carlo (FE),SPEC_081,17,16
+1,train,SPEC_082,San Carlo (FE),SPEC_082,17,16
+1,train,SPEC_083,San Carlo (FE),SPEC_083,18,17
+1,train,SPEC_099,Cagli (PU),SPEC_099,15,14
+1,train,SPEC_100,Offida (AP),SPEC_100,18,17
+1,train,SPEC_101,Offida (AP),SPEC_101,20,19
+1,train,SPEC_102,Offida (AP),SPEC_102,20,19
+1,train,SPEC_103,Offida (AP),SPEC_103,16,14
+1,train,SPEC_123,Nocera Umbra-Le Molina (PG),SPEC_123,13,10
+1,train,SPEC_124,Nocera Umbra-Isola (PG),SPEC_124,22,19
+1,train,SPEC_140,San Colombano (FI),SPEC_140,10,10
+1,train,SPEC_141,San Colombano (FI),SPEC_141,13,13
+1,train,SPEC_142,San Colombano (FI),SPEC_142,12,12
+1,train,SPEC_148,Castello (FI),SPEC_148,11,10
+1,train,SPEC_149,Castello (FI),SPEC_149,11,10
+1,train,SPEC_150,Castello (FI),SPEC_150,11,10
+1,train,SPEC_151,Castello (FI),SPEC_151,10,8
+1,train,SPEC_152,Dovadola (FC),SPEC_152,17,16
+1,train,SPEC_153,Dovadola (FC),SPEC_153,17,16
+1,train,SPEC_159,Camerino - Vallicelle (MC),SPEC_159,18,17
+1,train,SPEC_165,Castelraimondo (MC),SPEC_165,18,17
+1,train,SPEC_166,Esanatoglia (MC),SPEC_166,15,14
+1,train,SPEC_167,Ponte Vespucci (Firenze),SPEC_167,17,15
+1,train,SPEC_168,Parco di S. Marta (Firenze),SPEC_168,16,15
+1,train,SPEC_170,Roma,SPEC_170,17,17
+1,calibration,SPEC_006,Fiume Enza (PR),SPEC_006,21,20
+1,calibration,SPEC_028,Cortefranca (BS),SPEC_028,13,13
+1,calibration,SPEC_058,Arpino-Via Bove (FR),SPEC_058,17,16
+1,calibration,SPEC_059,Arpino-Via Bove (FR),SPEC_059,15,12
+1,calibration,SPEC_060,Arpino-Via Bove (FR),SPEC_060,16,15
+1,calibration,SPEC_061,Arpino-Via Bove (FR),SPEC_061,20,19
+1,calibration,SPEC_062,Arpino-Via Bove (FR),SPEC_062,17,16
+1,calibration,SPEC_104,Serra De' Conti (AN),SPEC_104,16,15
+1,calibration,SPEC_111,Fabriano-Borgo (AN),SPEC_111,20,18
+1,calibration,SPEC_154,Sommati (RI),SPEC_154,15,14
+1,calibration,SPEC_155,Sommati (RI),SPEC_155,14,13
+1,calibration,SPEC_160,Apiro (MC),SPEC_160,18,17
+1,calibration,SPEC_161,Apiro (MC),SPEC_161,17,16
+1,test,SPEC_001,Torrente Parma (PR),SPEC_001,20,20
+1,test,SPEC_003,Torrente Parma (PR),SPEC_003,21,20
+1,test,SPEC_011,Senigallia (AN),SPEC_011,8,7
+1,test,SPEC_014,Senigallia (AN),SPEC_014,20,18
+1,test,SPEC_022,Senigallia (AN),SPEC_022,14,14
+1,test,SPEC_027,Provaglio-Montecolino (BS),SPEC_027,16,15
+1,test,SPEC_030,Pozza-Cortine di Nave (BS),SPEC_030,20,20
+1,test,SPEC_038,Bellaria (RN),SPEC_038,23,20
+1,test,SPEC_039,Bellaria (RN),SPEC_039,19,16
+1,test,SPEC_040,Bellaria (RN),SPEC_040,18,17
+1,test,SPEC_044,Spinello (FC),SPEC_044,17,16
+1,test,SPEC_057,Terni-Rieti S.S. 79 (RI),SPEC_057,16,15
+1,test,SPEC_065,Scortichino (FE),SPEC_065,15,14
+1,test,SPEC_066,Scortichino (FE),SPEC_066,17,16
+1,test,SPEC_069,Corfinio (AQ),SPEC_069,21,21
+1,test,SPEC_071,Paludi-Celano (AQ),SPEC_071,18,17
+1,test,SPEC_085,Città di Castello (PG),SPEC_085,17,14
+1,test,SPEC_086,Città di Castello (PG),SPEC_086,16,15
+1,test,SPEC_090,Città di Castello (PG),SPEC_090,23,23
+1,test,SPEC_096,Città di Castello (PG),SPEC_096,20,19
+1,test,SPEC_105,Gatteo (FC),SPEC_105,14,13
+1,test,SPEC_106,Gatteo (FC),SPEC_106,12,11
+1,test,SPEC_110,Nocera Scalo (PG),SPEC_110,16,13
+1,test,SPEC_113,Fabriano (AN),SPEC_113,19,17
+1,test,SPEC_114,Fabriano (AN),SPEC_114,18,16
+1,test,SPEC_120,Fabriano (AN),SPEC_120,17,15
+1,test,SPEC_131,Firenze-Viale Guidoni,SPEC_131,25,23
+1,test,SPEC_143,Fortipiano-Bibbiena (AR),SPEC_143,14,14
+1,test,SPEC_147,Osmannoro (FI),SPEC_147,12,12
+1,test,SPEC_156,Fabriano (AN),SPEC_156,18,17
+1,test,SPEC_157,San Severino Marche (AN),SPEC_157,17,16
+1,test,SPEC_163,Sefro (MC),SPEC_163,16,15
+1,test,SPEC_169,Sulmona (AQ),SPEC_169,17,16
+2,train,SPEC_001,Torrente Parma (PR),SPEC_001,20,20
+2,train,SPEC_002,Torrente Parma (PR),SPEC_002,20,19
+2,train,SPEC_003,Torrente Parma (PR),SPEC_003,21,20
+2,train,SPEC_004,Torrente Parma (PR),SPEC_004,20,19
+2,train,SPEC_005,Torrente Parma (PR),SPEC_005,20,19
+2,train,SPEC_007,Fiume Panaro (MO),SPEC_007,13,12
+2,train,SPEC_008,Fiume Panaro (MO),SPEC_008,21,21
+2,train,SPEC_010,Fiume Olona (LO),SPEC_010,24,23
+2,train,SPEC_026,Provaglio-Montecolino (BS),SPEC_026,15,14
+2,train,SPEC_027,Provaglio-Montecolino (BS),SPEC_027,16,15
+2,train,SPEC_031,Provaglio-Spinella (BS),SPEC_031,13,13
+2,train,SPEC_032,Provaglio-Spinella (BS),SPEC_032,14,14
+2,train,SPEC_041,Misano Adriatico (RN),SPEC_041,18,17
+2,train,SPEC_042,Misano Adriatico (RN),SPEC_042,19,18
+2,train,SPEC_043,Misano Adriatico (RN),SPEC_043,21,20
+2,train,SPEC_049,Villa Salviati (FI),SPEC_049,20,19
+2,train,SPEC_050,Villa Salviati (FI),SPEC_050,20,19
+2,train,SPEC_056,Terni-Rieti S.S. 79 (RI),SPEC_056,17,16
+2,train,SPEC_057,Terni-Rieti S.S. 79 (RI),SPEC_057,16,15
+2,train,SPEC_068,Sant'Eusanio (AQ),SPEC_068,18,17
+2,train,SPEC_069,Corfinio (AQ),SPEC_069,21,21
+2,train,SPEC_099,Cagli (PU),SPEC_099,15,14
+2,train,SPEC_110,Nocera Scalo (PG),SPEC_110,16,13
+2,train,SPEC_111,Fabriano-Borgo (AN),SPEC_111,20,18
+2,train,SPEC_123,Nocera Umbra-Le Molina (PG),SPEC_123,13,10
+2,train,SPEC_126,Firenze-Viale Guidoni,SPEC_126,24,20
+2,train,SPEC_127,Firenze-Viale Guidoni,SPEC_127,23,20
+2,train,SPEC_128,Firenze-Viale Guidoni,SPEC_128,23,21
+2,train,SPEC_129,Firenze-Viale Guidoni,SPEC_129,21,19
+2,train,SPEC_130,Firenze-Viale Guidoni,SPEC_130,19,18
+2,train,SPEC_131,Firenze-Viale Guidoni,SPEC_131,25,23
+2,train,SPEC_132,Firenze-Viale Guidoni,SPEC_132,21,20
+2,train,SPEC_133,Firenze-Viale Guidoni,SPEC_133,24,22
+2,train,SPEC_147,Osmannoro (FI),SPEC_147,12,12
+2,train,SPEC_148,Castello (FI),SPEC_148,11,10
+2,train,SPEC_149,Castello (FI),SPEC_149,11,10
+2,train,SPEC_150,Castello (FI),SPEC_150,11,10
+2,train,SPEC_151,Castello (FI),SPEC_151,10,8
+2,train,SPEC_154,Sommati (RI),SPEC_154,15,14
+2,train,SPEC_155,Sommati (RI),SPEC_155,14,13
+2,train,SPEC_159,Camerino - Vallicelle (MC),SPEC_159,18,17
+2,train,SPEC_160,Apiro (MC),SPEC_160,18,17
+2,train,SPEC_161,Apiro (MC),SPEC_161,17,16
+2,train,SPEC_165,Castelraimondo (MC),SPEC_165,18,17
+2,train,SPEC_168,Parco di S. Marta (Firenze),SPEC_168,16,15
+2,train,SPEC_169,Sulmona (AQ),SPEC_169,17,16
+2,calibration,SPEC_006,Fiume Enza (PR),SPEC_006,21,20
+2,calibration,SPEC_028,Cortefranca (BS),SPEC_028,13,13
+2,calibration,SPEC_033,Provaglio-Berlucchi (BS),SPEC_033,16,16
+2,calibration,SPEC_034,Provaglio-Berlucchi (BS),SPEC_034,15,14
+2,calibration,SPEC_035,Bellaria (RN),SPEC_035,14,13
+2,calibration,SPEC_036,Bellaria (RN),SPEC_036,16,14
+2,calibration,SPEC_037,Bellaria (RN),SPEC_037,16,15
+2,calibration,SPEC_038,Bellaria (RN),SPEC_038,23,20
+2,calibration,SPEC_039,Bellaria (RN),SPEC_039,19,16
+2,calibration,SPEC_040,Bellaria (RN),SPEC_040,18,17
+2,calibration,SPEC_052,Roio Piano (AQ),SPEC_052,18,18
+2,calibration,SPEC_170,Roma,SPEC_170,17,17
+2,test,SPEC_009,Fiume Secchia (MO),SPEC_009,20,20
+2,test,SPEC_016,Senigallia (AN),SPEC_016,19,18
+2,test,SPEC_017,Senigallia (AN),SPEC_017,14,12
+2,test,SPEC_023,Senigallia (AN),SPEC_023,20,19
+2,test,SPEC_025,Senigallia (AN),SPEC_025,18,17
+2,test,SPEC_029,Pozza-Cortine di Nave (BS),SPEC_029,17,16
+2,test,SPEC_045,Spinello (FC),SPEC_045,21,20
+2,test,SPEC_051,Tempera (AQ),SPEC_051,23,23
+2,test,SPEC_053,Passo Varano (AN),SPEC_053,16,15
+2,test,SPEC_059,Arpino-Via Bove (FR),SPEC_059,15,12
+2,test,SPEC_062,Arpino-Via Bove (FR),SPEC_062,17,16
+2,test,SPEC_064,Scortichino (FE),SPEC_064,14,13
+2,test,SPEC_070,Paludi-Celano (AQ),SPEC_070,18,18
+2,test,SPEC_072,San Clemente-Castiglione a Casauria (PE),SPEC_072,20,19
+2,test,SPEC_075,San Gimignano (SI),SPEC_075,19,18
+2,test,SPEC_078,Mirabello (FE),SPEC_078,16,15
+2,test,SPEC_082,San Carlo (FE),SPEC_082,17,16
+2,test,SPEC_095,Città di Castello (PG),SPEC_095,12,11
+2,test,SPEC_100,Offida (AP),SPEC_100,18,17
+2,test,SPEC_104,Serra De' Conti (AN),SPEC_104,16,15
+2,test,SPEC_107,Gatteo (FC),SPEC_107,17,16
+2,test,SPEC_116,Fabriano (AN),SPEC_116,25,22
+2,test,SPEC_119,Fabriano (AN),SPEC_119,15,13
+2,test,SPEC_124,Nocera Umbra-Isola (PG),SPEC_124,22,19
+2,test,SPEC_134,Città di Castello (PG),SPEC_134,21,19
+2,test,SPEC_142,San Colombano (FI),SPEC_142,12,12
+2,test,SPEC_145,Fortipiano-Bibbiena (AR),SPEC_145,19,16
+2,test,SPEC_153,Dovadola (FC),SPEC_153,17,16
+2,test,SPEC_158,San Severino Marche (AN),SPEC_158,16,15
+2,test,SPEC_164,Sefro (MC),SPEC_164,20,19
+2,test,SPEC_166,Esanatoglia (MC),SPEC_166,15,14
+2,test,SPEC_167,Ponte Vespucci (Firenze),SPEC_167,17,15
+3,train,SPEC_006,Fiume Enza (PR),SPEC_006,21,20
+3,train,SPEC_007,Fiume Panaro (MO),SPEC_007,13,12
+3,train,SPEC_008,Fiume Panaro (MO),SPEC_008,21,21
+3,train,SPEC_026,Provaglio-Montecolino (BS),SPEC_026,15,14
+3,train,SPEC_027,Provaglio-Montecolino (BS),SPEC_027,16,15
+3,train,SPEC_028,Cortefranca (BS),SPEC_028,13,13
+3,train,SPEC_029,Pozza-Cortine di Nave (BS),SPEC_029,17,16
+3,train,SPEC_030,Pozza-Cortine di Nave (BS),SPEC_030,20,20
+3,train,SPEC_044,Spinello (FC),SPEC_044,17,16
+3,train,SPEC_045,Spinello (FC),SPEC_045,21,20
+3,train,SPEC_046,Spinello (FC),SPEC_046,23,22
+3,train,SPEC_047,Spinello (FC),SPEC_047,19,18
+3,train,SPEC_048,Spinello (FC),SPEC_048,23,22
+3,train,SPEC_049,Villa Salviati (FI),SPEC_049,20,19
+3,train,SPEC_050,Villa Salviati (FI),SPEC_050,20,19
+3,train,SPEC_051,Tempera (AQ),SPEC_051,23,23
+3,train,SPEC_052,Roio Piano (AQ),SPEC_052,18,18
+3,train,SPEC_053,Passo Varano (AN),SPEC_053,16,15
+3,train,SPEC_054,Passo Varano (AN),SPEC_054,17,16
+3,train,SPEC_056,Terni-Rieti S.S. 79 (RI),SPEC_056,17,16
+3,train,SPEC_057,Terni-Rieti S.S. 79 (RI),SPEC_057,16,15
+3,train,SPEC_069,Corfinio (AQ),SPEC_069,21,21
+3,train,SPEC_070,Paludi-Celano (AQ),SPEC_070,18,18
+3,train,SPEC_071,Paludi-Celano (AQ),SPEC_071,18,17
+3,train,SPEC_072,San Clemente-Castiglione a Casauria (PE),SPEC_072,20,19
+3,train,SPEC_104,Serra De' Conti (AN),SPEC_104,16,15
+3,train,SPEC_112,Fabriano (AN),SPEC_112,14,12
+3,train,SPEC_113,Fabriano (AN),SPEC_113,19,17
+3,train,SPEC_114,Fabriano (AN),SPEC_114,18,16
+3,train,SPEC_115,Fabriano (AN),SPEC_115,18,16
+3,train,SPEC_116,Fabriano (AN),SPEC_116,25,22
+3,train,SPEC_117,Fabriano (AN),SPEC_117,16,13
+3,train,SPEC_118,Fabriano (AN),SPEC_118,18,16
+3,train,SPEC_119,Fabriano (AN),SPEC_119,15,13
+3,train,SPEC_120,Fabriano (AN),SPEC_120,17,15
+3,train,SPEC_121,Fabriano (AN),SPEC_121,17,15
+3,train,SPEC_122,Fabriano (AN),SPEC_122,17,15
+3,train,SPEC_123,Nocera Umbra-Le Molina (PG),SPEC_123,13,10
+3,train,SPEC_156,Fabriano (AN),SPEC_156,18,17
+3,train,SPEC_159,Camerino - Vallicelle (MC),SPEC_159,18,17
+3,train,SPEC_163,Sefro (MC),SPEC_163,16,15
+3,train,SPEC_164,Sefro (MC),SPEC_164,20,19
+3,train,SPEC_166,Esanatoglia (MC),SPEC_166,15,14
+3,train,SPEC_167,Ponte Vespucci (Firenze),SPEC_167,17,15
+3,train,SPEC_168,Parco di S. Marta (Firenze),SPEC_168,16,15
+3,train,SPEC_169,Sulmona (AQ),SPEC_169,17,16
+3,calibration,SPEC_009,Fiume Secchia (MO),SPEC_009,20,20
+3,calibration,SPEC_105,Gatteo (FC),SPEC_105,14,13
+3,calibration,SPEC_106,Gatteo (FC),SPEC_106,12,11
+3,calibration,SPEC_107,Gatteo (FC),SPEC_107,17,16
+3,calibration,SPEC_108,Gatteo (FC),SPEC_108,8,7
+3,calibration,SPEC_110,Nocera Scalo (PG),SPEC_110,16,13
+3,calibration,SPEC_124,Nocera Umbra-Isola (PG),SPEC_124,22,19
+3,calibration,SPEC_147,Osmannoro (FI),SPEC_147,12,12
+3,calibration,SPEC_157,San Severino Marche (AN),SPEC_157,17,16
+3,calibration,SPEC_158,San Severino Marche (AN),SPEC_158,16,15
+3,calibration,SPEC_160,Apiro (MC),SPEC_160,18,17
+3,calibration,SPEC_161,Apiro (MC),SPEC_161,17,16
+3,calibration,SPEC_170,Roma,SPEC_170,17,17
+3,test,SPEC_005,Torrente Parma (PR),SPEC_005,20,19
+3,test,SPEC_010,Fiume Olona (LO),SPEC_010,24,23
+3,test,SPEC_019,Senigallia (AN),SPEC_019,22,20
+3,test,SPEC_020,Senigallia (AN),SPEC_020,20,19
+3,test,SPEC_021,Senigallia (AN),SPEC_021,17,15
+3,test,SPEC_024,Senigallia (AN),SPEC_024,18,18
+3,test,SPEC_031,Provaglio-Spinella (BS),SPEC_031,13,13
+3,test,SPEC_034,Provaglio-Berlucchi (BS),SPEC_034,15,14
+3,test,SPEC_037,Bellaria (RN),SPEC_037,16,15
+3,test,SPEC_043,Misano Adriatico (RN),SPEC_043,21,20
+3,test,SPEC_058,Arpino-Via Bove (FR),SPEC_058,17,16
+3,test,SPEC_061,Arpino-Via Bove (FR),SPEC_061,20,19
+3,test,SPEC_063,Scortichino (FE),SPEC_063,14,14
+3,test,SPEC_068,Sant'Eusanio (AQ),SPEC_068,18,17
+3,test,SPEC_074,San Gimignano (SI),SPEC_074,19,18
+3,test,SPEC_076,Mirabello (FE),SPEC_076,16,15
+3,test,SPEC_081,San Carlo (FE),SPEC_081,17,16
+3,test,SPEC_091,Città di Castello (PG),SPEC_091,18,18
+3,test,SPEC_094,Città di Castello (PG),SPEC_094,17,15
+3,test,SPEC_099,Cagli (PU),SPEC_099,15,14
+3,test,SPEC_103,Offida (AP),SPEC_103,16,14
+3,test,SPEC_111,Fabriano-Borgo (AN),SPEC_111,20,18
+3,test,SPEC_132,Firenze-Viale Guidoni,SPEC_132,21,20
+3,test,SPEC_136,Città di Castello (PG),SPEC_136,19,18
+3,test,SPEC_138,Città di Castello (PG),SPEC_138,24,23
+3,test,SPEC_139,Città di Castello (PG),SPEC_139,18,17
+3,test,SPEC_141,San Colombano (FI),SPEC_141,13,13
+3,test,SPEC_146,Fortipiano-Bibbiena (AR),SPEC_146,16,15
+3,test,SPEC_150,Castello (FI),SPEC_150,11,10
+3,test,SPEC_151,Castello (FI),SPEC_151,10,8
+3,test,SPEC_152,Dovadola (FC),SPEC_152,17,16
+3,test,SPEC_154,Sommati (RI),SPEC_154,15,14
+3,test,SPEC_165,Castelraimondo (MC),SPEC_165,18,17
+4,train,SPEC_009,Fiume Secchia (MO),SPEC_009,20,20
+4,train,SPEC_010,Fiume Olona (LO),SPEC_010,24,23
+4,train,SPEC_029,Pozza-Cortine di Nave (BS),SPEC_029,17,16
+4,train,SPEC_030,Pozza-Cortine di Nave (BS),SPEC_030,20,20
+4,train,SPEC_031,Provaglio-Spinella (BS),SPEC_031,13,13
+4,train,SPEC_032,Provaglio-Spinella (BS),SPEC_032,14,14
+4,train,SPEC_033,Provaglio-Berlucchi (BS),SPEC_033,16,16
+4,train,SPEC_034,Provaglio-Berlucchi (BS),SPEC_034,15,14
+4,train,SPEC_041,Misano Adriatico (RN),SPEC_041,18,17
+4,train,SPEC_042,Misano Adriatico (RN),SPEC_042,19,18
+4,train,SPEC_043,Misano Adriatico (RN),SPEC_043,21,20
+4,train,SPEC_051,Tempera (AQ),SPEC_051,23,23
+4,train,SPEC_053,Passo Varano (AN),SPEC_053,16,15
+4,train,SPEC_054,Passo Varano (AN),SPEC_054,17,16
+4,train,SPEC_058,Arpino-Via Bove (FR),SPEC_058,17,16
+4,train,SPEC_059,Arpino-Via Bove (FR),SPEC_059,15,12
+4,train,SPEC_060,Arpino-Via Bove (FR),SPEC_060,16,15
+4,train,SPEC_061,Arpino-Via Bove (FR),SPEC_061,20,19
+4,train,SPEC_062,Arpino-Via Bove (FR),SPEC_062,17,16
+4,train,SPEC_063,Scortichino (FE),SPEC_063,14,14
+4,train,SPEC_064,Scortichino (FE),SPEC_064,14,13
+4,train,SPEC_065,Scortichino (FE),SPEC_065,15,14
+4,train,SPEC_066,Scortichino (FE),SPEC_066,17,16
+4,train,SPEC_067,Scortichino (FE),SPEC_067,17,16
+4,train,SPEC_068,Sant'Eusanio (AQ),SPEC_068,18,17
+4,train,SPEC_069,Corfinio (AQ),SPEC_069,21,21
+4,train,SPEC_072,San Clemente-Castiglione a Casauria (PE),SPEC_072,20,19
+4,train,SPEC_099,Cagli (PU),SPEC_099,15,14
+4,train,SPEC_104,Serra De' Conti (AN),SPEC_104,16,15
+4,train,SPEC_110,Nocera Scalo (PG),SPEC_110,16,13
+4,train,SPEC_124,Nocera Umbra-Isola (PG),SPEC_124,22,19
+4,train,SPEC_152,Dovadola (FC),SPEC_152,17,16
+4,train,SPEC_153,Dovadola (FC),SPEC_153,17,16
+4,train,SPEC_157,San Severino Marche (AN),SPEC_157,17,16
+4,train,SPEC_158,San Severino Marche (AN),SPEC_158,16,15
+4,train,SPEC_159,Camerino - Vallicelle (MC),SPEC_159,18,17
+4,train,SPEC_163,Sefro (MC),SPEC_163,16,15
+4,train,SPEC_164,Sefro (MC),SPEC_164,20,19
+4,train,SPEC_165,Castelraimondo (MC),SPEC_165,18,17
+4,train,SPEC_166,Esanatoglia (MC),SPEC_166,15,14
+4,train,SPEC_168,Parco di S. Marta (Firenze),SPEC_168,16,15
+4,train,SPEC_169,Sulmona (AQ),SPEC_169,17,16
+4,train,SPEC_170,Roma,SPEC_170,17,17
+4,calibration,SPEC_006,Fiume Enza (PR),SPEC_006,21,20
+4,calibration,SPEC_070,Paludi-Celano (AQ),SPEC_070,18,18
+4,calibration,SPEC_071,Paludi-Celano (AQ),SPEC_071,18,17
+4,calibration,SPEC_105,Gatteo (FC),SPEC_105,14,13
+4,calibration,SPEC_106,Gatteo (FC),SPEC_106,12,11
+4,calibration,SPEC_107,Gatteo (FC),SPEC_107,17,16
+4,calibration,SPEC_108,Gatteo (FC),SPEC_108,8,7
+4,calibration,SPEC_111,Fabriano-Borgo (AN),SPEC_111,20,18
+4,calibration,SPEC_147,Osmannoro (FI),SPEC_147,12,12
+4,calibration,SPEC_154,Sommati (RI),SPEC_154,15,14
+4,calibration,SPEC_155,Sommati (RI),SPEC_155,14,13
+4,calibration,SPEC_167,Ponte Vespucci (Firenze),SPEC_167,17,15
+4,test,SPEC_004,Torrente Parma (PR),SPEC_004,20,19
+4,test,SPEC_008,Fiume Panaro (MO),SPEC_008,21,21
+4,test,SPEC_012,Senigallia (AN),SPEC_012,18,17
+4,test,SPEC_013,Senigallia (AN),SPEC_013,17,15
+4,test,SPEC_018,Senigallia (AN),SPEC_018,20,20
+4,test,SPEC_026,Provaglio-Montecolino (BS),SPEC_026,15,14
+4,test,SPEC_028,Cortefranca (BS),SPEC_028,13,13
+4,test,SPEC_035,Bellaria (RN),SPEC_035,14,13
+4,test,SPEC_036,Bellaria (RN),SPEC_036,16,14
+4,test,SPEC_047,Spinello (FC),SPEC_047,19,18
+4,test,SPEC_048,Spinello (FC),SPEC_048,23,22
+4,test,SPEC_050,Villa Salviati (FI),SPEC_050,20,19
+4,test,SPEC_052,Roio Piano (AQ),SPEC_052,18,18
+4,test,SPEC_056,Terni-Rieti S.S. 79 (RI),SPEC_056,17,16
+4,test,SPEC_073,San Gimignano (SI),SPEC_073,16,15
+4,test,SPEC_079,Mirabello (FE),SPEC_079,17,16
+4,test,SPEC_083,San Carlo (FE),SPEC_083,18,17
+4,test,SPEC_084,Città di Castello (PG),SPEC_084,15,14
+4,test,SPEC_088,Città di Castello (PG),SPEC_088,16,16
+4,test,SPEC_093,Città di Castello (PG),SPEC_093,17,15
+4,test,SPEC_102,Offida (AP),SPEC_102,20,19
+4,test,SPEC_118,Fabriano (AN),SPEC_118,18,16
+4,test,SPEC_122,Fabriano (AN),SPEC_122,17,15
+4,test,SPEC_123,Nocera Umbra-Le Molina (PG),SPEC_123,13,10
+4,test,SPEC_128,Firenze-Viale Guidoni,SPEC_128,23,21
+4,test,SPEC_129,Firenze-Viale Guidoni,SPEC_129,21,19
+4,test,SPEC_133,Firenze-Viale Guidoni,SPEC_133,24,22
+4,test,SPEC_135,Città di Castello (PG),SPEC_135,19,18
+4,test,SPEC_137,Città di Castello (PG),SPEC_137,15,14
+4,test,SPEC_140,San Colombano (FI),SPEC_140,10,10
+4,test,SPEC_144,Fortipiano-Bibbiena (AR),SPEC_144,16,15
+4,test,SPEC_149,Castello (FI),SPEC_149,11,10
+4,test,SPEC_160,Apiro (MC),SPEC_160,18,17
+5,train,SPEC_009,Fiume Secchia (MO),SPEC_009,20,20
+5,train,SPEC_010,Fiume Olona (LO),SPEC_010,24,23
+5,train,SPEC_026,Provaglio-Montecolino (BS),SPEC_026,15,14
+5,train,SPEC_027,Provaglio-Montecolino (BS),SPEC_027,16,15
+5,train,SPEC_035,Bellaria (RN),SPEC_035,14,13
+5,train,SPEC_036,Bellaria (RN),SPEC_036,16,14
+5,train,SPEC_037,Bellaria (RN),SPEC_037,16,15
+5,train,SPEC_038,Bellaria (RN),SPEC_038,23,20
+5,train,SPEC_039,Bellaria (RN),SPEC_039,19,16
+5,train,SPEC_040,Bellaria (RN),SPEC_040,18,17
+5,train,SPEC_051,Tempera (AQ),SPEC_051,23,23
+5,train,SPEC_052,Roio Piano (AQ),SPEC_052,18,18
+5,train,SPEC_068,Sant'Eusanio (AQ),SPEC_068,18,17
+5,train,SPEC_069,Corfinio (AQ),SPEC_069,21,21
+5,train,SPEC_070,Paludi-Celano (AQ),SPEC_070,18,18
+5,train,SPEC_071,Paludi-Celano (AQ),SPEC_071,18,17
+5,train,SPEC_072,San Clemente-Castiglione a Casauria (PE),SPEC_072,20,19
+5,train,SPEC_073,San Gimignano (SI),SPEC_073,16,15
+5,train,SPEC_074,San Gimignano (SI),SPEC_074,19,18
+5,train,SPEC_075,San Gimignano (SI),SPEC_075,19,18
+5,train,SPEC_081,San Carlo (FE),SPEC_081,17,16
+5,train,SPEC_082,San Carlo (FE),SPEC_082,17,16
+5,train,SPEC_083,San Carlo (FE),SPEC_083,18,17
+5,train,SPEC_099,Cagli (PU),SPEC_099,15,14
+5,train,SPEC_110,Nocera Scalo (PG),SPEC_110,16,13
+5,train,SPEC_123,Nocera Umbra-Le Molina (PG),SPEC_123,13,10
+5,train,SPEC_140,San Colombano (FI),SPEC_140,10,10
+5,train,SPEC_141,San Colombano (FI),SPEC_141,13,13
+5,train,SPEC_142,San Colombano (FI),SPEC_142,12,12
+5,train,SPEC_143,Fortipiano-Bibbiena (AR),SPEC_143,14,14
+5,train,SPEC_144,Fortipiano-Bibbiena (AR),SPEC_144,16,15
+5,train,SPEC_145,Fortipiano-Bibbiena (AR),SPEC_145,19,16
+5,train,SPEC_146,Fortipiano-Bibbiena (AR),SPEC_146,16,15
+5,train,SPEC_147,Osmannoro (FI),SPEC_147,12,12
+5,train,SPEC_152,Dovadola (FC),SPEC_152,17,16
+5,train,SPEC_153,Dovadola (FC),SPEC_153,17,16
+5,train,SPEC_157,San Severino Marche (AN),SPEC_157,17,16
+5,train,SPEC_158,San Severino Marche (AN),SPEC_158,16,15
+5,train,SPEC_165,Castelraimondo (MC),SPEC_165,18,17
+5,train,SPEC_166,Esanatoglia (MC),SPEC_166,15,14
+5,train,SPEC_167,Ponte Vespucci (Firenze),SPEC_167,17,15
+5,train,SPEC_169,Sulmona (AQ),SPEC_169,17,16
+5,calibration,SPEC_028,Cortefranca (BS),SPEC_028,13,13
+5,calibration,SPEC_029,Pozza-Cortine di Nave (BS),SPEC_029,17,16
+5,calibration,SPEC_030,Pozza-Cortine di Nave (BS),SPEC_030,20,20
+5,calibration,SPEC_056,Terni-Rieti S.S. 79 (RI),SPEC_056,17,16
+5,calibration,SPEC_057,Terni-Rieti S.S. 79 (RI),SPEC_057,16,15
+5,calibration,SPEC_104,Serra De' Conti (AN),SPEC_104,16,15
+5,calibration,SPEC_111,Fabriano-Borgo (AN),SPEC_111,20,18
+5,calibration,SPEC_124,Nocera Umbra-Isola (PG),SPEC_124,22,19
+5,calibration,SPEC_163,Sefro (MC),SPEC_163,16,15
+5,calibration,SPEC_164,Sefro (MC),SPEC_164,20,19
+5,test,SPEC_002,Torrente Parma (PR),SPEC_002,20,19
+5,test,SPEC_006,Fiume Enza (PR),SPEC_006,21,20
+5,test,SPEC_007,Fiume Panaro (MO),SPEC_007,13,12
+5,test,SPEC_015,Senigallia (AN),SPEC_015,20,19
+5,test,SPEC_032,Provaglio-Spinella (BS),SPEC_032,14,14
+5,test,SPEC_033,Provaglio-Berlucchi (BS),SPEC_033,16,16
+5,test,SPEC_041,Misano Adriatico (RN),SPEC_041,18,17
+5,test,SPEC_042,Misano Adriatico (RN),SPEC_042,19,18
+5,test,SPEC_046,Spinello (FC),SPEC_046,23,22
+5,test,SPEC_049,Villa Salviati (FI),SPEC_049,20,19
+5,test,SPEC_054,Passo Varano (AN),SPEC_054,17,16
+5,test,SPEC_060,Arpino-Via Bove (FR),SPEC_060,16,15
+5,test,SPEC_067,Scortichino (FE),SPEC_067,17,16
+5,test,SPEC_077,Mirabello (FE),SPEC_077,15,14
+5,test,SPEC_080,Mirabello (FE),SPEC_080,18,17
+5,test,SPEC_087,Città di Castello (PG),SPEC_087,16,15
+5,test,SPEC_089,Città di Castello (PG),SPEC_089,21,21
+5,test,SPEC_092,Città di Castello (PG),SPEC_092,17,15
+5,test,SPEC_101,Offida (AP),SPEC_101,20,19
+5,test,SPEC_108,Gatteo (FC),SPEC_108,8,7
+5,test,SPEC_112,Fabriano (AN),SPEC_112,14,12
+5,test,SPEC_115,Fabriano (AN),SPEC_115,18,16
+5,test,SPEC_117,Fabriano (AN),SPEC_117,16,13
+5,test,SPEC_121,Fabriano (AN),SPEC_121,17,15
+5,test,SPEC_126,Firenze-Viale Guidoni,SPEC_126,24,20
+5,test,SPEC_127,Firenze-Viale Guidoni,SPEC_127,23,20
+5,test,SPEC_130,Firenze-Viale Guidoni,SPEC_130,19,18
+5,test,SPEC_148,Castello (FI),SPEC_148,11,10
+5,test,SPEC_155,Sommati (RI),SPEC_155,14,13
+5,test,SPEC_159,Camerino - Vallicelle (MC),SPEC_159,18,17
+5,test,SPEC_161,Apiro (MC),SPEC_161,17,16
+5,test,SPEC_168,Parco di S. Marta (Firenze),SPEC_168,16,15
+5,test,SPEC_170,Roma,SPEC_170,17,17

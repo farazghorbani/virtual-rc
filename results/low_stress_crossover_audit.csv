@@ -1,0 +1,7 @@
+Config,CV_Folds,G_Gmax_R2,G_Gmax_MAE,D_R2,D_MAE_pct,Folds_With_Inversions,Mean_Max_Inversion_D_pct,Worst_Fold_Inversion_D_pct,Row_Type,Fold,N_Val_Points,N_Val_D_Measured,Fold_D_MAE_pct,N_Dense_Inversions,Max_Inversion_D_pct,Min_Inversion_Strain_pct,Peak_Inversion_Pair,Any_Inversion_Above_100kPa
+baseline,2.0,-11.4547,0.012,0.9976,0.1221,0.0,0.0,0.0,Ablation_Summary,,,,,,,,,
+stress_monotone,2.0,-11.4547,0.012,0.9975,0.125,0.0,0.0,0.0,Ablation_Summary,,,,,,,,,
+baseline,,,,,,,,,Fold_Audit,1.0,52.0,52.0,0.0919,0.0,0.0,,None,False
+stress_monotone,,,,,,,,,Fold_Audit,1.0,52.0,52.0,0.092,0.0,0.0,,None,False
+baseline,,,,,,,,,Fold_Audit,2.0,52.0,52.0,0.1523,0.0,0.0,,None,False
+stress_monotone,,,,,,,,,Fold_Audit,2.0,52.0,52.0,0.1581,0.0,0.0,,None,False

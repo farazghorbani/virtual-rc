@@ -1185,6 +1185,231 @@ class TestSiteResponseSolver:
         assert overall["CQR_Sa_Coverage_pct"] >= 80.0
 
 
+class TestPhase1ScientificFixes:
+    """TDD regression tests for Phase 1 fixes (FAR-5, FAR-12, FAR-13, FAR-14, FAR-15)."""
+
+    def test_far5_disjoint_uq_calibration_and_split_roles(self, sharif_dataset):
+        """FAR-5: Default run_cross_validation isolates Train/Cal/Test UQ groups and logs diagnostic separately."""
+        from src.evaluate import run_cross_validation
+
+        # 1. Standard Specimen_ID grouping (4 folds -> 4 disjoint groups)
+        _, preds, _ = run_cross_validation(
+            sharif_dataset,
+            n_splits=4,
+            models_to_run=["catboost", "lightgbm", "extratrees", "ensemble"],
+            compute_cqr=True,
+            compute_shap=False,
+        )
+        assert "uq_split_roles" in preds
+        roles_df = preds["uq_split_roles"]
+        assert set(roles_df["Split_Role"].unique()) == {"train", "calibration", "test"}
+        for fold, sub in roles_df.groupby("Fold"):
+            tr_g = set(sub.loc[sub["Split_Role"] == "train", "Group_ID"])
+            cal_g = set(sub.loc[sub["Split_Role"] == "calibration", "Group_ID"])
+            te_g = set(sub.loc[sub["Split_Role"] == "test", "Group_ID"])
+            assert len(tr_g & cal_g) == 0, f"Fold {fold}: train/cal overlap"
+            assert len(cal_g & te_g) == 0, f"Fold {fold}: cal/test overlap"
+            assert len(tr_g & te_g) == 0, f"Fold {fold}: train/test overlap"
+
+        assert "uq_diagnostic_pooled_oof" in preds
+        assert preds["uq_diagnostic_pooled_oof"]["is_diagnostic_only"] is True
+
+        # 2. Stronger uq_groups (e.g., synthetic multi-specimen Site labels) enforces zero site overlap
+        specs = sorted(sharif_dataset["Specimen_ID"].unique())
+        site_map = {sp: f"Site_{i // 2}" for i, sp in enumerate(specs)}
+        uq_sites = sharif_dataset["Specimen_ID"].map(site_map).values
+        _, preds_site, _ = run_cross_validation(
+            sharif_dataset,
+            n_splits=4,
+            models_to_run=["catboost", "lightgbm", "extratrees", "ensemble"],
+            uq_groups=uq_sites,
+            compute_cqr=True,
+            compute_shap=False,
+        )
+        site_roles = preds_site["uq_split_roles"]
+        for fold, sub in site_roles.groupby("Fold"):
+            tr_s = set(sub.loc[sub["Split_Role"] == "train", "UQ_Group_ID"])
+            cal_s = set(sub.loc[sub["Split_Role"] == "calibration", "UQ_Group_ID"])
+            te_s = set(sub.loc[sub["Split_Role"] == "test", "UQ_Group_ID"])
+            assert len(tr_s & cal_s) == 0
+            assert len(cal_s & te_s) == 0
+            assert len(tr_s & te_s) == 0
+
+    def test_far12_sra_convergence_exceedance_policies_and_diagnostics(self, tmp_path, sharif_dataset):
+        """FAR-12: SRA persists per-case diagnostics, enforces policies, and stratifies converged/in-domain rows."""
+        from src.site_response import export_site_response_results, run_site_response_benchmark
+
+        specs = list(sharif_dataset["Specimen_ID"].unique()[:2])
+        with pytest.raises(ValueError):
+            run_site_response_benchmark(
+                df=sharif_dataset, specimen_ids=specs, n_splits=2, max_motions=1,
+                non_convergence_policy="ignore_bad",
+            )
+        with pytest.raises(ValueError):
+            run_site_response_benchmark(
+                df=sharif_dataset, specimen_ids=specs, n_splits=2, max_motions=1,
+                exceedance_policy="ignore_bad",
+            )
+
+        # Force non-convergence with max_iter=1, tol=1e-12 on nonlinear shaking
+        with pytest.raises(RuntimeError):
+            run_site_response_benchmark(
+                df=sharif_dataset,
+                specimen_ids=specs,
+                pga_levels_g=(0.40,),
+                n_splits=2,
+                max_motions=1,
+                non_convergence_policy="raise",
+                sra_solver_kwargs={"max_iter": 1, "tol": 1e-12},
+            )
+
+        # Truncate lab curves to max strain 0.01% so 0.40g triggers strain exceedance
+        short_df = sharif_dataset[sharif_dataset["Shear_Strain_pct"] <= 0.015].copy().reset_index(drop=True)
+        short_specs = list(short_df["Specimen_ID"].unique()[:2])
+        with pytest.raises(RuntimeError):
+            run_site_response_benchmark(
+                df=short_df,
+                specimen_ids=short_specs,
+                pga_levels_g=(0.40,),
+                n_splits=2,
+                max_motions=1,
+                exceedance_policy="raise",
+            )
+
+        case_df, summary_df, payload = run_site_response_benchmark(
+            df=short_df,
+            specimen_ids=short_specs,
+            pga_levels_g=(0.05, 0.40),
+            n_splits=2,
+            max_motions=1,
+            exceedance_policy="exclude",
+        )
+        for col in [
+            "GT_Converged", "GT_N_Iter", "GT_Max_Rel_Err",
+            "Dar_Converged", "Dar_N_Iter", "Dar_Max_Rel_Err",
+            "VRC_Point_Converged", "VRC_Point_N_Iter", "VRC_Point_Max_Rel_Err",
+            "VRC_Max_Corner_N_Iter", "VRC_Max_Corner_Rel_Err",
+            "Exceeds_Lab_Strain_Dar", "Any_Exceeds_Lab_Strain", "Included_In_Primary_Summary",
+        ]:
+            assert col in case_df.columns, f"Missing diagnostic column: {col}"
+
+        assert case_df["Any_Exceeds_Lab_Strain"].any()
+        assert (~case_df["Included_In_Primary_Summary"]).any()
+        assert "Converged & In-Domain (<= Lab Max Strain)" in set(summary_df["Intensity_Level"].values)
+        assert "Converged Only (All Models)" in set(summary_df["Intensity_Level"].values)
+
+        export_site_response_results(case_df, summary_df, payload, output_dir=str(tmp_path))
+        diag_csv = os.path.join(str(tmp_path), "site_response_case_diagnostics.csv")
+        assert os.path.exists(diag_csv) and os.path.getsize(diag_csv) > 0
+        diag_loaded = pd.read_csv(diag_csv)
+        assert len(diag_loaded) == len(case_df)
+
+    def test_far13_sra_interior_envelope_resonance_and_framing(self):
+        """FAR-13: Quantifies interior-curve overshoot above 4-corner box and frames deterministic sensitivity."""
+        from src.site_response import (
+            generate_broadband_rock_motions,
+            propagate_cqr_envelope,
+            validate_sra_envelope_interior_and_resonance,
+        )
+
+        motions = generate_broadband_rock_motions(pga_levels_g=(0.25,))
+        m = motions["GM1_HighFreq_Crustal"]
+        acc, dt = m["scaled"][0.25], m["dt"]
+        periods = np.geomspace(0.05, 3.0, 50)
+        strains = np.array([1e-4, 1e-3, 1e-2, 1e-1, 0.5])
+
+        gg_pt = 1.0 / (1.0 + (strains / 0.04) ** 0.9)
+        d_pt = 1.5 + 16.0 * (1.0 - gg_pt)
+        gg_lo = np.clip(gg_pt - np.array([0.005, 0.03, 0.10, 0.12, 0.08]), 0.01, 1.0)
+        gg_hi = np.clip(gg_pt + np.array([0.005, 0.03, 0.10, 0.12, 0.08]), 0.01, 1.0)
+        d_lo = np.maximum(d_pt - np.array([0.5, 1.0, 2.0, 3.5, 4.0]), 0.1)
+        d_hi = d_pt + np.array([0.5, 1.0, 2.0, 3.5, 4.0])
+
+        env = propagate_cqr_envelope(
+            acc_rock_g=acc, dt=dt, gmax_MPa=100.0, density_Mg_m3=2.0,
+            curve_strains_pct=strains,
+            gg_point=gg_pt, d_point_pct=d_pt,
+            gg_ci_lower=gg_lo, gg_ci_upper=gg_hi,
+            d_ci_lower=d_lo, d_ci_upper=d_hi,
+            periods_s=periods,
+        )
+        assert "Deterministic Sensitivity" in env["envelope_type"]
+
+        val = validate_sra_envelope_interior_and_resonance(
+            acc_rock_g=acc, dt=dt, gmax_MPa=100.0, density_Mg_m3=2.0,
+            curve_strains_pct=strains,
+            gg_ci_lower=gg_lo, gg_ci_upper=gg_hi,
+            d_ci_lower=d_lo, d_ci_upper=d_hi,
+            env_4corner=env,
+            n_gg_levels=7,
+            n_d_levels=3,
+        )
+        assert val["max_interior_overshoot_g"] > 0.05
+        assert val["interior_sa_inclusion_rate_pct"] < 100.0
+        assert val["resonance_period_spread_s"] >= 0.0
+        assert np.all(val["sa_interior_aug_upper_g"] >= env["sa_cqr_upper_g"] - 1e-12)
+        assert np.all(val["sa_interior_aug_lower_g"] <= env["sa_cqr_lower_g"] + 1e-12)
+
+    def test_far14_lab_gmax_anchoring_sensitivity(self, tmp_path, sharif_dataset):
+        """FAR-14: Anchored modulus sensitivity quantifies degradation under Gmax/Vs anchoring uncertainty."""
+        from src.evaluate import run_gmax_anchoring_sensitivity
+        from src.physics_baseline import DarendeliModel
+
+        dar = DarendeliModel()
+        dar_gg = dar.predict_modulus_reduction(
+            sharif_dataset["Shear_Strain_pct"].values,
+            sharif_dataset["PI_pct"].values,
+            sharif_dataset["Confining_Pressure_kPa"].values,
+            OCR=sharif_dataset["OCR"].values,
+        )
+        # Use near-exact curve with mild noise as mock surrogate
+        rng = np.random.RandomState(42)
+        vrc_gg = np.clip(sharif_dataset["G_Gmax"].values + rng.normal(0.0, 0.01, len(sharif_dataset)), 0.01, 1.0)
+
+        sens_df = run_gmax_anchoring_sensitivity(
+            sharif_dataset,
+            pred_gg_vrc=vrc_gg,
+            pred_gg_dar=dar_gg,
+            output_dir=str(tmp_path),
+            n_mc=20,
+        )
+        csv_p = os.path.join(str(tmp_path), "gmax_anchoring_sensitivity.csv")
+        md_p = os.path.join(str(tmp_path), "gmax_anchoring_sensitivity.md")
+        assert os.path.exists(csv_p) and os.path.exists(md_p)
+
+        vrc_rows = sens_df[sens_df["Model"] == "Physics-Constrained Ensemble"].sort_values("Gmax_Perturbation_Std_pct")
+        assert (vrc_rows["Anchoring_Condition"].str.contains("Lab Gmax")).any()
+        assert vrc_rows.iloc[-1]["G_Anchored_MAE_MPa"] > vrc_rows.iloc[0]["G_Anchored_MAE_MPa"]
+        assert vrc_rows.iloc[-1]["G_Anchored_R2"] < vrc_rows.iloc[0]["G_Anchored_R2"]
+
+    def test_far15_dense_stress_crossover_audit_and_applicability_warning(self, sharif_dataset):
+        """FAR-15: Applicability check warns for sigma'_0 < 100 kPa and dense audit computes crossovers dynamically."""
+        from src.surrogate_rc import assess_damping_stress_applicability
+        from src.physical_audit import run_dense_stress_crossover_audit
+
+        ok_info = assess_damping_stress_applicability(np.array([100.0, 200.0, 400.0]))
+        assert ok_info["in_strict_monotonic_domain"] is True
+        assert ok_info["n_low_stress_points"] == 0
+
+        low_info = assess_damping_stress_applicability(np.array([45.0, 75.0, 150.0]))
+        assert low_info["in_strict_monotonic_domain"] is False
+        assert low_info["n_low_stress_points"] == 2
+        assert "100" in low_info["warning_message"]
+
+        audit_res = run_dense_stress_crossover_audit(
+            sharif_dataset,
+            s0_grid=[50.0, 75.0, 100.0, 200.0, 400.0],
+            audit_strains=[0.02, 0.05, 0.10],
+            n_site_folds=2,
+            groups=sharif_dataset["Specimen_ID"].values,
+        )
+        assert "dense_sweep_df" in audit_res
+        assert "cv_crossover_df" in audit_res
+        assert "constraint_ablation_df" in audit_res
+        assert set(["baseline", "stress_monotone"]).issubset(set(audit_res["constraint_ablation_df"]["Config"]))
+
+
+
 
 
 
